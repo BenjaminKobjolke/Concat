@@ -7,3 +7,4 @@ REM (default: the installed one) and the folders an agent may write to when no
 REM Concat window serves (;-separated; default: your home folder).
 REM set "CONCAT_MCP_EXE=%LOCALAPPDATA%\Programs\Concat\concat.exe"
 REM set "CONCAT_MCP_ROOTS=%USERPROFILE%;D:\Videos"
+exit /b 0
