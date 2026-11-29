@@ -36,6 +36,7 @@ they are intentionally referenced, not imported.
 - The Cargo workspace root is `src/`. Run `cargo` commands from `src/`, not the repo root.
 - After an upstream merge, run `git diff ORIG_HEAD HEAD -- .github/workflows/mobile.yml src/scripts/`. When it shows changes, compare the Android job in `.github/workflows/mobile.yml` with `scripts/android-wsl/setup.sh` and `scripts/android-wsl/build-apk.sh` and bring the two scripts in line: they re-state upstream's vendor steps and upstream CI does not run them.
 - The Clippy commands in `tools/tickets-watcher.json` copy the two Clippy steps of `.github/workflows/ci.yml` (`cd src && ` prefixed). After an upstream merge, when `git diff ORIG_HEAD HEAD -- .github/workflows/ci.yml` changes those steps, update the watcher commands to match.
+- Upstream syncs have a Kotlin analyzer gate. Before the merge, run `tools\analyze_code.bat` (whole project). It must exit 0; when it does not, do not merge: end the sync `blocked` and list the findings so a repair clears them first. After the merge is staged, run `tools\analyze_code.bat` again. Before handoff, fix each finding in the sync todo with a behaviour-preserving change to the flagged declaration only, or list it under `## Failures left standing` in the sync report with file, line, rule and why it stays (for example, fixing it would refactor upstream code beyond the flagged declaration). The rule against unrelated upstream refactoring above still applies. Do not rely on `tools\analyze_changed_and_new_files.bat` for this: it uses `--only-changed`, and a merge invalidates its cache.
 - graphify: this project's code directory is `.`. The scan scope is set by the root `.graphifyignore` (todo #14335). Never build the graph from a different root.
 - No Rust rule set ships yet (requested in Coding Rules draft #14342). Re-run `/coding-rules:apply` once it ships.
 
@@ -52,5 +53,5 @@ This reports only changed Kotlin files. The CLI code analyzer does not support R
 source remains covered by the Cargo checks in `tools/tickets-watcher.json`.
 
 For a whole-project Kotlin audit, run `tools\analyze_code.bat` instead. Use it for explicit
-audits, before a release or merge, and after refactors that touch shared Kotlin code. Results go
+audits, before a release, after refactors that touch shared Kotlin code, and before and after every upstream merge (see the upstream sync gate under Project Notes). Results go
 to `code_analysis_results/` as per-rule CSV files; a missing CSV means that rule found nothing.
