@@ -65,12 +65,14 @@ object ProjectFolders {
         val parts = relative.split('/').filter(String::isNotEmpty)
         if (parts.any { it == "." || it == ".." || '\\' in it }) return null
 
-        val root = when {
-            volume.equals("primary", ignoreCase = true) -> primaryRoot
-            volume.matches(Regex("[A-Za-z0-9_-]+")) && volume in volumeIds -> "/storage/$volume"
-            else -> return null
-        }
+        val root = storageRoot(volume, primaryRoot, volumeIds) ?: return null
         return if (parts.isEmpty()) root else "${root.trimEnd('/')}/${parts.joinToString("/")}"
+    }
+
+    private fun storageRoot(volume: String, primaryRoot: String, volumeIds: Set<String>): String? = when {
+        volume.equals("primary", ignoreCase = true) -> primaryRoot
+        volume.matches(Regex("[A-Za-z0-9_-]+")) && volume in volumeIds -> "/storage/$volume"
+        else -> null
     }
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)

@@ -93,13 +93,7 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
                     Text("H.264, quality ${preset.crf}, ${preset.preset}", color = Palette.muted, fontSize = 12.sp)
                     Button(onClick = ::start, modifier = Modifier.fillMaxWidth()) { Text("Export") }
                 }
-                is ExportState.Running -> {
-                    Text("Exporting ${now.title}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    LinearProgressIndicator(progress = { now.fraction }, modifier = Modifier.fillMaxWidth())
-                    Text("${(now.fraction * 100).toInt()}% - ${now.stage}", color = Palette.muted, fontSize = 12.sp)
-                    Text("It carries on if you leave the app.", color = Palette.muted, fontSize = 12.sp)
-                    OutlinedButton(onClick = model.exports::cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
-                }
+                is ExportState.Running -> ExportRunning(now, model.exports::cancel)
                 is ExportState.Done -> {
                     Text("Exported", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(now.note ?: "Saved to Movies/Concat", color = Palette.muted, fontSize = 12.sp)
@@ -118,4 +112,13 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp).navigationBarsPadding())
         }
     }
+}
+
+@Composable
+private fun ExportRunning(state: ExportState.Running, onCancel: () -> Unit) {
+    Text("Exporting ${state.title}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
+    Text("${(state.fraction * 100).toInt()}% - ${state.stage}", color = Palette.muted, fontSize = 12.sp)
+    Text("It carries on if you leave the app.", color = Palette.muted, fontSize = 12.sp)
+    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
 }

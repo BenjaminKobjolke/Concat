@@ -114,18 +114,7 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
             }
             if (!models.loaded) item { Text("Loading...", color = Palette.muted, fontSize = 12.sp) }
             item { Heading("About") }
-            item {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    About("App", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                    About("Engine", version?.concat ?: "...")
-                    About("API", version?.apiVersion ?: "...")
-                    About("Runs on", if (model.fake) "In-memory stand-in" else "Native engine")
-                    if (!version?.capabilities.isNullOrEmpty()) About("Serves", version?.capabilities.orEmpty().joinToString(", "))
-                }
-            }
+            item { AboutCard(version, model.fake) }
             item {
                 val context = LocalContext.current
                 var noLog by remember { mutableStateOf(false) }
@@ -157,6 +146,20 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
             confirmButton = { TextButton(onClick = model.models::dismissError) { Text("OK") } },
             text = { Text(message) },
         )
+    }
+}
+
+@Composable
+private fun AboutCard(version: VersionInfo?, fake: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        About("App", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        About("Engine", version?.concat ?: "...")
+        About("API", version?.apiVersion ?: "...")
+        About("Runs on", if (fake) "In-memory stand-in" else "Native engine")
+        if (!version?.capabilities.isNullOrEmpty()) About("Serves", version?.capabilities.orEmpty().joinToString(", "))
     }
 }
 
