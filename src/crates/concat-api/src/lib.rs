@@ -1323,6 +1323,7 @@ impl Api {
         let read = concat_speech::Speech::status(&self.dirs).map_err(ApiError::failed)?;
         let family = |family: concat_speech::tts::Family| match family {
             concat_speech::tts::Family::Chatterbox => "chatterbox".to_owned(),
+            concat_speech::tts::Family::Kokoro => "kokoro".to_owned(),
             concat_speech::tts::Family::System => "system".to_owned(),
         };
         Ok(ModelsInfo {
@@ -1557,8 +1558,9 @@ impl Api {
                         ApiError::invalid(format!("clip {clip_id} has no file to hold"))
                     })?;
                     let seconds = clip.source_start + (time - clip.start) * clip.speed;
+                    let range = media.range.as_ref().and_then(concat_export::engine_range);
                     Some(
-                        media::freeze_still(session.path(), &media.path, clip_id, seconds)
+                        media::freeze_still(session.path(), &media.path, clip_id, seconds, range)
                             .map_err(ApiError::failed)?,
                     )
                 }

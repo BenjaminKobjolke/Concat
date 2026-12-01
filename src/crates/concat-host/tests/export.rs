@@ -1694,21 +1694,24 @@ fn every_edit_still_exports() {
     exported.expect_second(2.25, 2);
     exported.expect_second(8.5, 5);
 
-    // A freeze frame: the still the window rasterises, cut in at 4s.
-    let frozen = concat_media::jpeg(
-        &{
-            let mut frame = Frame::black(WIDTH, HEIGHT);
-            frame.fill(STILL);
-            frame
-        },
-        4,
-    )
-    .expect("encodes the freeze");
-    media::write_artwork(studio.session.path(), "freeze-test.jpg", &frozen)
+    // A freeze frame: a lossless PNG still, cut in at 4s.
+    let mut frozen = Vec::new();
+    {
+        let mut frame = Frame::black(WIDTH, HEIGHT);
+        frame.fill(STILL);
+        let mut encoder = png::Encoder::new(&mut frozen, WIDTH, HEIGHT);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder.write_header().expect("png header");
+        writer.write_image_data(frame.pixels()).expect("freeze");
+        writer.finish().expect("finishes the freeze");
+    }
+    media::write_artwork(studio.session.path(), "freeze-test.png", &frozen)
         .expect("writes the freeze");
     let frozen_path = Path::new(studio.session.path())
         .join("cache")
-        .join("freeze-test.jpg")
+        .join("freeze-test.png")
         .to_string_lossy()
         .into_owned();
     let frozen_media = media::probe(&frozen_path)

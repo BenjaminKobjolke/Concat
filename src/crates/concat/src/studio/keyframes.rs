@@ -1856,8 +1856,7 @@ impl Studio {
         );
 
         // The Text page's presets: the look each card draws its name in.
-        // All of them for the phone's one shelf; on the desktop, Styles
-        // has the Latin ones and Languages, under it, the rest.
+        // Styles has the Latin ones and Languages, under it, the rest.
         let cards: Vec<TextPresetData> = self.text_presets.iter().map(preset_card).collect();
         let latin = |card: &TextPresetData| card.language.eq_ignore_ascii_case("latin");
         sync(
@@ -1866,9 +1865,8 @@ impl Studio {
         );
         sync(
             &models.language_presets,
-            cards.iter().filter(|card| !latin(card)).cloned().collect(),
+            cards.into_iter().filter(|card| !latin(card)).collect(),
         );
-        sync(&models.text_presets, cards);
 
         // The bin.
         // The Media shelves count the imports; what the editor made is
@@ -2197,8 +2195,7 @@ impl Studio {
                 &keymap::label(&self.prefs, "split"),
                 straddled && !locked,
             ),
-            // Delete Left and Right, here as on the keys; on a
-            // phone, whose More is this menu, the only way to them.
+            // Delete Left and Right, here as on the keys.
             action(
                 "delete-left",
                 t("shortcuts.deleteLeft"),
@@ -2469,6 +2466,7 @@ impl Studio {
             MenuRow::Action => 26.0,
             MenuRow::Label => 24.0,
             MenuRow::Separator => 9.0,
+            MenuRow::Hidden => 0.0,
         };
         rows.iter().map(|row| metrics(row.kind)).sum::<f32>() + 12.0
     }

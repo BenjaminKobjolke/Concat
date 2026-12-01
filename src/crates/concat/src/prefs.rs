@@ -261,6 +261,61 @@ pub struct SavedLayout {
     pub maximized: bool,
 }
 
+/// The steps a scrubbed playhead moves in while the toolbar's playhead
+/// snap is on: where it lands when no snap target is in reach. Counted
+/// from the timeline's start, in timeline time, so frame 300 of a step of
+/// one frame is frame 300 exactly, whatever the rate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayheadStep {
+    /// No steps: the playhead goes where the hand puts it, unless a snap
+    /// target is in reach.
+    Smooth,
+    /// One frame of the timeline's own rate.
+    #[default]
+    Frame,
+    Frames5,
+    Frames10,
+    HalfSecond,
+    Second,
+}
+
+impl PlayheadStep {
+    /// Every step, in the order Settings lists them.
+    pub const ALL: [PlayheadStep; 6] = [
+        PlayheadStep::Smooth,
+        PlayheadStep::Frame,
+        PlayheadStep::Frames5,
+        PlayheadStep::Frames10,
+        PlayheadStep::HalfSecond,
+        PlayheadStep::Second,
+    ];
+
+    /// Where this step sits in [`PlayheadStep::ALL`]: the row Settings
+    /// shows it on.
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|step| *step == self).unwrap_or(0)
+    }
+
+    /// The step on Settings' row `index`; `None` for a row there is not.
+    pub fn at(index: usize) -> Option<PlayheadStep> {
+        Self::ALL.get(index).copied()
+    }
+
+    /// The grid this step lands on at a timeline of `rate`: a rate, and
+    /// how many of its frames one step is. `None` for no steps.
+    pub fn grid(self, rate: concat_doc::Rate) -> Option<(concat_doc::Rate, i64)> {
+        match self {
+            PlayheadStep::Smooth => None,
+            PlayheadStep::Frame => Some((rate, 1)),
+            PlayheadStep::Frames5 => Some((rate, 5)),
+            PlayheadStep::Frames10 => Some((rate, 10)),
+            PlayheadStep::HalfSecond => concat_doc::Rate::new(2, 1).ok().map(|half| (half, 1)),
+            PlayheadStep::Second => concat_doc::Rate::new(1, 1).ok().map(|whole| (whole, 1)),
+        }
+    }
+}
+
 /// Remembered preferences.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -319,13 +374,20 @@ pub struct Preferences {
     /// the cut and wants the monitor left where it was. Read it through
     /// [`Preferences::click_moves_playhead`].
     pub click_moves_playhead: Option<bool>,
-    /// The playhead snaps as it is scrubbed: within a few pixels of the
-    /// timeline's start, a clip's edge, a beat or a key of the selected
-    /// clip, it lands on it. `None` is on. Its own switch on the timeline's
-    /// toolbar, apart from the one for clips: a hand placing the playhead
-    /// frame by frame beside a cut wants it off while clips still snap.
-    /// Read it through [`Preferences::playhead_snaps`].
+    /// The playhead scrubs in steps rather than smoothly: within a few
+    /// pixels of the timeline's start, a clip's edge, a beat or a key of
+    /// the selected clip, it lands on it, and anywhere else it lands on the
+    /// nearest step of [`Preferences::playhead_step`], a frame until
+    /// Settings says otherwise. `None` is on. Off, it goes exactly where
+    /// the hand puts it. Its own switch on the timeline's toolbar, apart
+    /// from the one for clips: clips can snap while the playhead moves
+    /// freely, or the other way round. Read it through
+    /// [`Preferences::playhead_snaps`].
     pub playhead_snap: Option<bool>,
+    /// How far apart the steps of a stepped scrub are; see `playhead_snap`.
+    /// `None` is a frame of the timeline's rate. Read it through
+    /// [`Preferences::playhead_step`].
+    pub playhead_step: Option<PlayheadStep>,
     /// Scrub copies: every video gets a small copy written in the
     /// background, every frame of it a keyframe, which a scrub reads so the
     /// picture keeps up with the hand, and playback at Half and Quarter
@@ -357,14 +419,9 @@ pub struct Preferences {
     pub software_after_crash: Option<String>,
     /// The magnetic timeline: a delete and a trim close the gap they would
     /// leave, on the lane they happen on. Off by default on a desk, because
-    /// a gap is sometimes the point; ⇧⌫ ripples either way. Read it through
-    /// [`Preferences::magnetic`], which knows the phone's default.
+    /// a gap is sometimes the point; ⇧⌫ ripples either way.
     /// https://github.com/jub0t/Concat/issues/106
     pub magnetic: bool,
-    /// Whether the person has set the magnetic timeline, either way. Every
-    /// phone has saved `magnetic: false` without anyone choosing it, so
-    /// this is what tells a phone's chosen Off from the default it got.
-    pub magnetic_chosen: bool,
     /// Trim follow: while a clip's edge is dragged, the playhead rides the
     /// edge, so the monitor shows the exact frame the cut lands on. Off by
     /// default; the tray's button beside the hand turns it on.
@@ -508,9 +565,15 @@ impl Preferences {
         self.click_moves_playhead.unwrap_or(true)
     }
 
-    /// Whether a scrubbed playhead snaps; see `playhead_snap`.
+    /// Whether a scrubbed playhead snaps and steps; see `playhead_snap`.
     pub fn playhead_snaps(&self) -> bool {
         self.playhead_snap.unwrap_or(true)
+    }
+
+    /// The steps a scrubbed playhead moves in while it snaps; see
+    /// `playhead_step`.
+    pub fn playhead_step(&self) -> PlayheadStep {
+        self.playhead_step.unwrap_or_default()
     }
 
     /// Whether videos get scrub copies; see `scrub_copies`.
@@ -569,7 +632,6 @@ impl Preferences {
 
     /// The multiplier the window backend takes for a percent: the percent
     /// over a hundred, which is what `SLINT_SCALE_FACTOR` parses.
-    // A phone sets its size the system's way and never scales by this.
     pub fn scale_factor(percent: u32) -> f64 {
         f64::from(percent) / 100.0
     }
@@ -612,15 +674,9 @@ impl Preferences {
             .filter(|location| std::path::Path::new(location).is_dir())
     }
 
-    /// Whether the magnet shows as on. On a phone, until the person says
-    /// otherwise: the phone editors close the gap a delete leaves on the
-    /// main picture's lane, a Split and Delete there left a black hole in
-    /// the picture and the export (#497), and the phone shell has no magnet
-    /// in sight to turn on. What that default closes is
-    /// `Studio::closes_gap`'s to say; the field alone is the desk's magnet,
-    /// which closes every lane.
+    /// Whether the magnet is on.
     pub fn magnetic(&self) -> bool {
-        self.magnetic || (crate::platform::phone() && !self.magnetic_chosen)
+        self.magnetic
     }
 
     /// Whether a launch opens on the last session's layout.
@@ -631,7 +687,6 @@ impl Preferences {
     /// Sets the magnetic timeline by the person's choice.
     pub fn set_magnetic(&mut self, on: bool) {
         self.magnetic = on;
-        self.magnetic_chosen = true;
     }
 
     /// Whether this launch draws in software, by choice or after a crash.
@@ -955,6 +1010,34 @@ mod tests {
         assert!(!back.playhead_snaps());
     }
 
+    /// A settings file that says nothing about the playhead's steps scrubs
+    /// it a frame at a time; a step chosen in Settings is written as
+    /// `playheadStep` and read back, every one of them.
+    #[test]
+    fn the_playhead_steps_a_frame_until_settings_says_otherwise() {
+        let untouched: Preferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(untouched.playhead_step(), PlayheadStep::Frame);
+
+        let half = Preferences {
+            playhead_step: Some(PlayheadStep::HalfSecond),
+            ..Preferences::default()
+        };
+        let text = serde_json::to_string(&half).unwrap();
+        assert!(text.contains(r#""playheadStep":"halfSecond""#), "{text}");
+
+        for step in PlayheadStep::ALL {
+            let chosen = Preferences {
+                playhead_step: Some(step),
+                ..Preferences::default()
+            };
+            let text = serde_json::to_string(&chosen).unwrap();
+            let back: Preferences = serde_json::from_str(&text).unwrap();
+            assert_eq!(back.playhead_step(), step, "{text}");
+            assert_eq!(PlayheadStep::at(step.index()), Some(step));
+        }
+        assert_eq!(PlayheadStep::at(PlayheadStep::ALL.len()), None);
+    }
+
     /// A kept look comes back as the title it was kept from, through the
     /// settings file's own text; a file without one is no look.
     #[test]
@@ -994,23 +1077,6 @@ mod tests {
         );
         let none: Preferences = serde_json::from_str(r#"{"titleStyle": {"fontSize": 3}}"#).unwrap();
         assert!(none.title_look.is_none());
-    }
-
-    /// A choice made is kept, whatever the platform's default: a phone
-    /// that turned the magnet off stays off, and a desk that turned it on
-    /// stays on.
-    #[test]
-    fn a_chosen_magnetic_timeline_outranks_the_default() {
-        let mut prefs = Preferences::default();
-        assert!(!prefs.magnetic_chosen);
-        prefs.set_magnetic(false);
-        assert!(!prefs.magnetic());
-        prefs.set_magnetic(true);
-        assert!(prefs.magnetic());
-        // A file saved before the choice was recorded reads as unchosen.
-        let old: Preferences = serde_json::from_str(r#"{"magnetic":false}"#).expect("old prefs");
-        assert!(!old.magnetic_chosen);
-        assert_eq!(old.magnetic(), crate::platform::phone());
     }
 
     /// One value of the wrong shape costs that value, not every setting,

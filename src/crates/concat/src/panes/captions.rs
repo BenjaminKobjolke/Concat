@@ -99,6 +99,10 @@ struct Subject {
 /// model, before a run on the model has been timed: about a second for
 /// base and ten for medium on eight cores of a recent CPU.
 const WINDOW_SECONDS_PER_MB: f32 = 1.0 / 160.0;
+/// Seconds the fast model takes over thirty seconds of speech, before a
+/// run has timed it: measured at 0.7 on an M5's CPU, and kept generous
+/// for older machines.
+const FAST_WINDOW_SECONDS: f32 = 1.5;
 
 /// The captions sheet's state.
 #[derive(Default)]
@@ -433,10 +437,10 @@ impl CaptionsPane {
     /// sound falls to the first clip that has some.
     /// On a desk the panel is the library's Captions page, not a sheet:
     /// the library is put in the dock if it was taken out, and turned to
-    /// that page. A phone, or a window too narrow for the library beside
-    /// the work, keeps the sheet.
+    /// that page. A window too narrow for the library beside the work
+    /// keeps the sheet.
     fn show_in_library(&mut self, studio: &mut Studio) {
-        if studio.meters.phone || studio.compact {
+        if studio.compact {
             return;
         }
         self.open = false;
@@ -595,9 +599,15 @@ impl CaptionsPane {
         } else {
             learned.load.unwrap_or(0.5 + megabytes / 400.0)
         };
+        // The fast model hears thirty seconds in under a second on a
+        // laptop's CPU, whatever its size on disk.
         let per_window = learned
             .per_unit
-            .unwrap_or(0.3 + megabytes * WINDOW_SECONDS_PER_MB);
+            .unwrap_or(if model == concat_speech::parakeet::ID {
+                FAST_WINDOW_SECONDS
+            } else {
+                0.3 + megabytes * WINDOW_SECONDS_PER_MB
+            });
         self.pace = Pace::new(vec![
             (Stage::Reading, 0.2 + request.window as f32 / 400.0),
             (Stage::Loading, load),

@@ -62,6 +62,9 @@ pub enum SettingsMsg {
     /// The switch over whether a click in the lanes moves the playhead; see
     /// `Preferences::click_moves_playhead`.
     ClickMovesPlayheadChanged(bool),
+    /// The playhead steps' row: an index into `PlayheadStep::ALL`; see
+    /// `Preferences::playhead_step`.
+    PlayheadStepChanged(i32),
     /// The scrub copies switch: whether every video gets a small copy that
     /// a scrub reads; see `Preferences::scrub_copies`.
     ProxiesChanged(bool),
@@ -431,6 +434,17 @@ impl SettingsPane {
             SettingsMsg::ClickMovesPlayheadChanged(on) => {
                 log::info!("settings: Click moves the playhead {}", on_off(on));
                 studio.prefs.click_moves_playhead = Some(on);
+                studio.prefs.save(&studio.host.dirs);
+            }
+            SettingsMsg::PlayheadStepChanged(index) => {
+                let Some(step) = usize::try_from(index)
+                    .ok()
+                    .and_then(crate::prefs::PlayheadStep::at)
+                else {
+                    return;
+                };
+                log::info!("settings: Playhead steps {step:?}");
+                studio.prefs.playhead_step = Some(step);
                 studio.prefs.save(&studio.host.dirs);
             }
             SettingsMsg::ProxiesChanged(on) => {
@@ -1061,10 +1075,22 @@ impl SettingsPane {
                 .map(|model| {
                     let (fetched, unpacking) =
                         downloading.get(&model.id).copied().unwrap_or((None, false));
+                    // The fast model is named for what it does, in the
+                    // reader's language; whisper's sizes by the engine's
+                    // table.
+                    let fast = model.id == concat_speech::parakeet::ID;
                     ModelState {
                         id: model.id.clone(),
-                        name: model.label.clone(),
-                        note: model.blurb.clone(),
+                        name: if fast {
+                            t("settings.fastCaptionsModel")
+                        } else {
+                            model.label.clone()
+                        },
+                        note: if fast {
+                            t("settings.fastCaptionsModelNote")
+                        } else {
+                            model.blurb.clone()
+                        },
                         megabytes: model.size_bytes as f32 / 1_000_000.0,
                         accuracy: if model.id.starts_with("tiny") {
                             2
@@ -1213,9 +1239,10 @@ impl SettingsPane {
                 .unwrap_or(2) as i32,
             playhead_stops: self.playhead_stops,
             click_moves_playhead: studio.prefs.click_moves_playhead(),
+            playhead_snap: studio.prefs.playhead_snaps(),
+            playhead_step: studio.prefs.playhead_step().index() as i32,
             proxies: studio.prefs.scrub_copies(),
             remember_layout: studio.prefs.remembers_layout(),
-            layout_switchable: !crate::platform::phone(),
             gpu: !studio.prefs.draws_in_software(),
             gpu_switchable: cfg!(any(windows, target_os = "linux", target_os = "macos")),
             magnetic: studio.prefs.magnetic(),
