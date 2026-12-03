@@ -33,6 +33,7 @@
         android:requestLegacyExternalStorage="true"
         android:label="Concat"
         android:icon="@mipmap/ic_launcher"
+        android:localeConfig="@xml/locales_config"
         android:theme="@android:style/Theme.Material.NoActionBar"
         tools:ignore="ScopedStorage">
         <activity

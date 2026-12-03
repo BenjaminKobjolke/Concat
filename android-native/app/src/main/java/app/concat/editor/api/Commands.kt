@@ -93,6 +93,10 @@ object Commands {
     /** A new lane, on top of the others unless [bottom]. */
     fun addTrack(bottom: Boolean) = op("addTrack").put("bottom", bottom)
 
+    /** A template's slot is empty when its own media is shown in its place. */
+    fun setMediaPlaceholder(mediaId: String, placeholder: Boolean) =
+        op("setMediaPlaceholder").put("mediaId", mediaId).put("placeholder", placeholder)
+
     /** A transition as a clip of its own over the lanes beneath it. */
     fun addTransitionClip(request: TransitionClipRequest) =
         op("addTransitionClip").put("transitionId", request.transitionId).put("name", request.name).put("start", request.start)

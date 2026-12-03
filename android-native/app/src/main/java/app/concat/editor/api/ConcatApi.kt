@@ -18,8 +18,6 @@ class Peaks(val min: FloatArray, val max: FloatArray, val perSecond: Float)
 /** A refusal from the API: its `code` ("refused", "notOpen", ...) and the sentence to show. */
 class ApiException(val code: String, override val message: String) : Exception(message)
 
-data class ProjectCreation(val location: String, val name: String, val width: Int, val height: Int, val fps: Int)
-
 /**
  * The API's requests as Kotlin calls, each one JSON object through
  * [EngineBridge.call] on the IO dispatcher. The request shapes are
@@ -56,12 +54,12 @@ class ConcatApi(val engine: EngineBridge) {
         (request(method("project.list")) as? JSONArray)?.objects()?.map(ProjectInfo::from) ?: emptyList()
 
     /** Makes a project folder named after [name] under [location], opens it and says where it is. */
-    suspend fun createProject(project: ProjectCreation): String {
+    suspend fun createProject(location: String, name: String, width: Int, height: Int, fps: Int): String {
         request(
             method("project.create")
-                .put("location", project.location)
-                .put("name", project.name)
-                .put("video", JSONObject().put("width", project.width).put("height", project.height).put("rateNum", project.fps).put("rateDen", 1)),
+                .put("location", location)
+                .put("name", name)
+                .put("video", JSONObject().put("width", width).put("height", height).put("rateNum", fps).put("rateDen", 1)),
         )
         // The reply is the editor view, which names no folder; recents put
         // the new project first.
@@ -69,6 +67,26 @@ class ConcatApi(val engine: EngineBridge) {
     }
 
     suspend fun open(path: String) = view(method("project.open").put("path", path))
+
+    // -- templates --
+
+    /** `template.list`: the template library, the same one the window's Templates tab shows. */
+    suspend fun templates(): List<TemplateCard> =
+        (request(method("template.list")) as? JSONArray)?.objects()?.map(TemplateCard::from) ?: emptyList()
+
+    /** A new project under [location] from [template], each slot filled by its file ([fills]: slot media id to path); where it is. */
+    suspend fun useTemplate(template: String, location: String, name: String, fills: List<Pair<String, String>>): String {
+        request(
+            method("template.instantiate").put("template", template).put("location", location).put("name", name)
+                .put("fills", JSONArray().apply { fills.forEach { (id, file) -> put(JSONObject().put("mediaId", id).put("file", file)) } }),
+        )
+        // The reply is the new project's view, which names no folder; recents put it first.
+        return listProjects().firstOrNull()?.path ?: throw ApiException("failed", "the new project is not in recents")
+    }
+
+    /** `template.save`: an open project packed into a new template. */
+    suspend fun saveTemplate(path: String, name: String) =
+        TemplateCard.from(request(method("template.save").put("path", path).put("name", name)) as JSONObject)
     suspend fun get(path: String) = view(method("project.get").put("path", path))
     suspend fun save(path: String) = request(method("project.save").put("path", path))
 
@@ -76,9 +94,9 @@ class ConcatApi(val engine: EngineBridge) {
     suspend fun rename(path: String, name: String) = request(method("project.save").put("path", path).put("name", name))
 
     /** Sets the active timeline's frame and rate, one undo step: `project.setVideo`. */
-    suspend fun setVideo(path: String, video: VideoSettings) = view(
+    suspend fun setVideo(path: String, width: Int, height: Int, rateNum: Long, rateDen: Long) = view(
         method("project.setVideo").put("path", path)
-            .put("video", JSONObject().put("width", video.width).put("height", video.height).put("rateNum", video.rateNum).put("rateDen", video.rateDen)),
+            .put("video", JSONObject().put("width", width).put("height", height).put("rateNum", rateNum).put("rateDen", rateDen)),
     )
 
     // -- pictures and sound outlines for the timeline --
@@ -92,10 +110,10 @@ class ConcatApi(val engine: EngineBridge) {
      * bytes. The reply's picture is `png` (concat-api's `Picture`); an
      * older build's `pngBase64` is read too.
      */
-    suspend fun mediaFilmstrip(input: FilmstripRequest): ByteArray {
+    suspend fun mediaFilmstrip(file: String, from: Double, to: Double, count: Int, height: Int): ByteArray {
         val reply = request(
-            method("media.filmstrip").put("file", input.file).put("from", input.from).put("to", input.to)
-                .put("count", input.count.coerceIn(1, 60)).put("height", input.height.coerceIn(16, 240)),
+            method("media.filmstrip").put("file", file).put("from", from).put("to", to)
+                .put("count", count.coerceIn(1, 60)).put("height", height.coerceIn(16, 240)),
         ) as JSONObject
         return decodePicture(reply)
     }
@@ -113,10 +131,9 @@ class ConcatApi(val engine: EngineBridge) {
         return Peaks(floats("min"), floats("max"), reply.optDouble("perSecond", perSecond.toDouble()).toFloat())
     }
 
-    /** `preview.frame`: writes the requested frame as a PNG. */
-    suspend fun previewFrameTo(input: PreviewFrameRequest) = request(
-        method("preview.frame").put("path", input.path).put("time", input.time).put("output", input.output)
-            .put("width", input.width).put("height", input.height),
+    /** `preview.frame`: the true frame at [time], written to [output] as a PNG. */
+    suspend fun previewFrameTo(path: String, time: Double, output: String, width: Int, height: Int) = request(
+        method("preview.frame").put("path", path).put("time", time).put("output", output).put("width", width).put("height", height),
     )
 
     private fun decodePicture(reply: JSONObject): ByteArray {
@@ -133,17 +150,18 @@ class ConcatApi(val engine: EngineBridge) {
         view(method("edit.apply").put("path", path).put("command", command))
 
     /** Starts an export; the job's name. */
-    suspend fun exportRun(input: ExportRunRequest): String {
-        val started = request(
-            method("export.run")
-                .put("path", input.path)
-                .put("output", input.output)
-                .put("width", input.width)
-                .put("height", input.height)
-                .put("crf", input.crf)
-                .put("preset", input.preset)
-                .put("codec", "h264"),
-        ) as JSONObject
+    /** [fps] null renders at the timeline's own rate. */
+    suspend fun exportRun(path: String, output: String, width: Int, height: Int, crf: Int, preset: String, fps: Int? = null): String {
+        val run = method("export.run")
+            .put("path", path)
+            .put("output", output)
+            .put("width", width)
+            .put("height", height)
+            .put("crf", crf)
+            .put("preset", preset)
+            .put("codec", "h264")
+        if (fps != null) run.put("rateNum", fps).put("rateDen", 1)
+        val started = request(run) as JSONObject
         return started.getString("job")
     }
 
@@ -202,22 +220,49 @@ class ConcatApi(val engine: EngineBridge) {
         return (request(request) as JSONObject).getString("job")
     }
 
-    /** Puts the requested segments over their clip as titles, one undo step. */
-    suspend fun captionsPlace(input: CaptionsPlaceRequest) = view(
-        method("captions.place").put("path", input.path).put("clipId", input.clipId)
-            .put("segments", JSONArray().apply { input.segments.forEach { put(it.toJson()) } })
-            .put("placement", input.placement).put("size", input.size),
+    /** Puts [segments] over [clipId] as titles, one undo step. */
+    /** [style]: one of `captions.styles`' ids; [layout]: words on screen over the style's own, or null for the style's. */
+    suspend fun captionsPlace(
+        path: String, clipId: String, segments: List<CaptionSegment>, placement: String, size: String, style: String, layout: JSONObject?,
+    ) = view(
+        method("captions.place").put("path", path).put("clipId", clipId)
+            .put("segments", JSONArray().apply { segments.forEach { put(it.toJson()) } })
+            .put("placement", placement).put("size", size).put("style", style)
+            .apply { if (layout != null) put("layout", layout) },
+    )
+
+    /** `captions.styles`: every caption style, the built-in ones first, each with the engine's picture of it in [language] (a tag such as "pt-BR"). */
+    suspend fun captionStyles(language: String): List<CaptionStyleCard> =
+        (request(method("captions.styles").put("language", language)) as? JSONArray)?.objects()?.map {
+            CaptionStyleCard(
+                it.getString("id"), it.optString("name"),
+                it.optString("nameKey").ifBlank { null }, it.optString("preview").ifBlank { null },
+                frames = it.optJSONArray("frames")?.objects()?.map { frame ->
+                    CaptionCardFrame(
+                        frame.getString("base"),
+                        frame.optString("word").ifBlank { null },
+                        frame.optJSONArray("focus")?.let { box -> List(box.length()) { at -> box.getDouble(at).toFloat() } },
+                    )
+                } ?: emptyList(),
+                motion = it.optString("motion").ifBlank { null },
+                motionSeconds = it.optDouble("motionSeconds", 0.0),
+            )
+        } ?: emptyList()
+
+    /** A SubRip file's subtitles as captions where the file times them. */
+    suspend fun captionsImport(path: String, file: String, placement: String, size: String) = view(
+        method("captions.import").put("path", path).put("file", file).put("placement", placement).put("size", size),
     )
 
     suspend fun captionsCancel(job: String) = request(method("captions.cancel").put("job", job))
 
     // -- reading aloud --
 
-    /** Starts reading the requested text into a file in the project; the job's name. */
-    suspend fun speechSpeak(input: SpeechRequest): String =
+    /** Starts reading [text] into a file in the project; the job's name. */
+    suspend fun speechSpeak(path: String, text: String, model: String, voice: Int, speed: Double): String =
         (request(
-            method("speech.speak").put("path", input.path).put("text", input.text).put("model", input.model)
-                .put("voice", input.voice).put("speed", input.speed),
+            method("speech.speak").put("path", path).put("text", text).put("model", model)
+                .put("voice", voice).put("speed", speed),
         ) as JSONObject).getString("job")
 
     suspend fun speechCancel(job: String) = request(method("speech.cancel").put("job", job))
@@ -248,6 +293,12 @@ class ConcatApi(val engine: EngineBridge) {
     suspend fun reverseCancel(job: String) = request(method("reverse.cancel").put("job", job))
 
     private fun method(name: String) = JSONObject().put("method", name)
+
+    suspend fun exportRun(input: ExportRunRequest): String =
+        exportRun(input.path, input.output, input.width, input.height, input.crf, input.preset)
+
+    suspend fun captionsPlace(input: CaptionsPlaceRequest) =
+        captionsPlace(input.path, input.clipId, input.segments, input.placement, input.size, "classic", null)
 
     private companion object {
         const val TAG = "concat-api"

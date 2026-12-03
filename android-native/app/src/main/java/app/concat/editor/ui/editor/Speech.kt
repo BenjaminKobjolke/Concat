@@ -4,6 +4,8 @@
 package app.concat.editor.ui.editor
 
 import android.app.Application
+import app.concat.editor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,25 +38,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.concat.editor.api.JobTracker
-import app.concat.editor.api.SpeechRequest
-import app.concat.editor.api.ModelInfo
-import app.concat.editor.api.VoiceItem
 import app.concat.editor.api.errorMessage
 import app.concat.editor.api.wasCancelled
 import app.concat.editor.concat
-import app.concat.editor.models.ModelStore
-import app.concat.editor.models.ModelsState
 import app.concat.editor.ui.Palette
 import app.concat.editor.ui.components.ToolPanel
+import app.concat.editor.ui.components.ToolPanelOptions
 import app.concat.editor.ui.theme.ConcatColors
-import app.concat.editor.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import app.concat.editor.ui.components.ToolPanelOptions
 
 data class SpeechUi(
     val text: String = "",
@@ -90,13 +86,13 @@ class SpeechViewModel(application: Application, private val path: String) : Andr
             "speech.done" -> {
                 tracker.stop()
                 _ui.update { it.copy(running = false, text = "") }
-                editor?.placeSound(event.optString("file"), at, "Read aloud")
+                editor?.placeSound(event.optString("file"), at, getApplication<Application>().getString(R.string.phoneSpeech_readAloud))
                 finished?.invoke()
                 finished = null
             }
             "speech.failed" -> {
                 tracker.stop()
-                _ui.update { it.copy(running = false, error = if (event.wasCancelled()) null else event.errorMessage()) }
+                _ui.update { it.copy(running = false, error = if (event.wasCancelled()) null else event.errorMessage(getApplication<Application>().getString(R.string.phoneJobs_didNotWork))) }
             }
         }
     }
@@ -118,12 +114,12 @@ class SpeechViewModel(application: Application, private val path: String) : Andr
         tracker.expect()
         viewModelScope.launch {
             try {
-                tracker.start(api.speechSpeak(SpeechRequest(path, now.text.trim(), model, voice, now.speed.toDouble())))
+                tracker.start(api.speechSpeak(path, now.text.trim(), model, voice, now.speed.toDouble()))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 tracker.stop()
-                _ui.update { it.copy(running = false, error = error.message ?: "Reading did not start.") }
+                _ui.update { it.copy(running = false, error = error.message ?: getApplication<Application>().getString(R.string.phoneSpeech_didNotStart)) }
             }
         }
     }
@@ -170,81 +166,56 @@ fun SpeechSheet(speech: SpeechViewModel, editor: EditorViewModel, onDismiss: () 
         onDismiss()
     }
 
-    val content = SpeechSheetContentData(ui, speech, editor, store, models, model, voices, onDismiss)
-    ToolPanel("Text to speech", onClose = close, options = ToolPanelOptions(scroll = false, padding = androidx.compose.foundation.layout.PaddingValues(0.dp))) {
-        SpeechSheetContent(content)
-    }
-}
-
-private data class SpeechSheetContentData(
-    val ui: SpeechUi,
-    val speech: SpeechViewModel,
-    val editor: EditorViewModel,
-    val store: ModelStore,
-    val models: ModelsState,
-    val model: ModelInfo?,
-    val voices: List<VoiceItem>,
-    val onDismiss: () -> Unit,
-)
-
-@Composable
-private fun SpeechSheetContent(data: SpeechSheetContentData) {
-    val (ui, speech, editor, store, models, model, voices, onDismiss) = data
+    ToolPanel(stringResource(R.string.speech_textToSpeech), onClose = close, options = ToolPanelOptions(scroll = false, padding = androidx.compose.foundation.layout.PaddingValues(0.dp))) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).imePadding().heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).imePadding().heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ui.error?.let { Text(it, color = ConcatColors.warn, fontSize = 12.sp) }
             OutlinedTextField(
                 value = ui.text,
                 onValueChange = speech::setText,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("What should be said") },
+                placeholder = { Text(stringResource(R.string.phoneSpeech_hint)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 minLines = 3,
                 maxLines = 8,
                 enabled = !ui.running,
             )
-            SectionLabel("Model")
-            ModelPicker(
-                ModelPickerOptions(
-                    models.info.speech,
-                    ui.model,
-                    models.downloads,
-                    { speech.chooseModel(it.id) },
-                    store::download,
-                ),
-            )
+            SectionLabel(stringResource(R.string.common_model))
+            ModelPicker(models.info.speech, ui.model, models.downloads, { speech.chooseModel(it.id) }, store::download)
             if (voices.isNotEmpty()) {
-                SectionLabel("Voice")
+                SectionLabel(stringResource(R.string.speech_voice))
                 ChoiceChips(voices.map { it.id }, ui.voice ?: -1, { id -> voiceName(voices.first { it.id == id }.name) }, speech::chooseVoice)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Speed")
+                SectionLabel(stringResource(R.string.common_speed))
                 Spacer(Modifier.weight(1f))
                 Text("%.2fx".format(ui.speed), color = Palette.accent, fontSize = 12.sp)
             }
             Slider(value = ui.speed, onValueChange = speech::setSpeed, valueRange = 0.5f..2f, steps = 5)
             if (ui.running) {
                 JobProgress(ui.stage, ui.fraction)
-                OutlinedButton(onClick = speech::cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                OutlinedButton(onClick = speech::cancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_cancel)) }
             } else {
                 Button(
                     onClick = { speech.speak(editor, onDismiss) },
                     enabled = ui.text.isNotBlank() && model?.downloaded == true,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Speak and place at playhead") }
+                ) { Text(stringResource(R.string.phoneSpeech_speak)) }
             }
-            Spacer(Modifier.navigationBarsPadding().padding(bottom = Spacing.sm))
+            Spacer(Modifier.navigationBarsPadding().padding(bottom = 8.dp))
         }
+    }
 }
 
 /**
  * A voice's name as a person says it: "bf_ruth" is Ruth (the prefix is
  * its accent and gender), the phone's voice is the phone's.
  */
+@Composable
 internal fun voiceName(name: String): String = when (name) {
-    "system_default" -> "Phone's default"
-    "chatterbox_clone" -> "The selected clip's voice"
+    "system_default" -> stringResource(R.string.phoneSpeech_phoneDefault)
+    "chatterbox_clone" -> stringResource(R.string.speech_theSelectedClipsVoice)
     else -> name.substringAfter('_').replaceFirstChar { it.uppercase() }
 }

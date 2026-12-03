@@ -239,10 +239,10 @@ pub(crate) fn clip<'a>(
 
     match kind.as_str() {
         "text" => {
-            item.content = Content::Title(match f.object("text") {
+            item.content = Content::Title(Box::new(match f.object("text") {
                 Some(text) => look::title(build, &place, text, &mut kept, "text"),
                 None => Default::default(),
-            });
+            }));
         }
         "shape" => {
             item.content = Content::Shape(match f.object("shape") {

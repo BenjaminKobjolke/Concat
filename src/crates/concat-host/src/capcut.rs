@@ -269,10 +269,10 @@ fn import_draft(draft: &Draft) -> Result<Imported, String> {
                     };
                     Content::Media(cut)
                 } else if let Some(words) = texts.get(material) {
-                    Content::Title(Title {
+                    Content::Title(Box::new(Title {
                         content: words.clone(),
                         ..Title::default()
-                    })
+                    }))
                 } else {
                     note("clips of things Concat does not import yet");
                     continue;

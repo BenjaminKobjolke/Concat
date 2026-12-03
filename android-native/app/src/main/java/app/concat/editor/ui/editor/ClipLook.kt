@@ -4,6 +4,9 @@
 package app.concat.editor.ui.editor
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.annotation.StringRes
+import app.concat.editor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +22,11 @@ import app.concat.editor.api.Clip
 import app.concat.editor.ui.components.ChoiceChip
 import app.concat.editor.ui.components.PanelLabel
 import app.concat.editor.ui.components.ToolPanel
+import app.concat.editor.ui.components.ToolPanelOptions
 import app.concat.editor.ui.components.ValueSlider
+import app.concat.editor.ui.components.ValueSliderOptions
 import app.concat.editor.ui.theme.Spacing
 import org.json.JSONObject
-import app.concat.editor.ui.components.ValueSliderOptions
-import app.concat.editor.ui.components.ToolPanelOptions
 
 /*
  * The clip's look beyond its placement: crop, mask and animation. Each is a
@@ -34,7 +37,7 @@ import app.concat.editor.ui.components.ToolPanelOptions
 
 /** A row of chips that scrolls sideways when it is wider than the panel. */
 @Composable
-private fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> Chips(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -71,27 +74,38 @@ fun CropPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Unit) {
     fun percent(value: Float) = "${(value * 100).toInt()}%"
     // Each side may take what its opposite leaves, less a tenth of the picture.
     fun room(opposite: Float) = 0f..(0.9f - opposite).coerceAtLeast(0f)
-    ToolPanel("Crop", onClose = onClose, options = ToolPanelOptions(onConfirm = onClose, actions = {
-            ChoiceChip("Reset", false, onClick = {
-                left = 0f; top = 0f; right = 0f; bottom = 0f
-                send()
-            })
-        })) {
-        ValueSlider("Left", left, room(right), options = ValueSliderOptions(::percent, { left = it }, onDone = ::send))
-        ValueSlider("Right", right, room(left), options = ValueSliderOptions(::percent, { right = it }, onDone = ::send))
-        ValueSlider("Top", top, room(bottom), options = ValueSliderOptions(::percent, { top = it }, onDone = ::send))
-        ValueSlider("Bottom", bottom, room(top), options = ValueSliderOptions(::percent, { bottom = it }, onDone = ::send))
+    ToolPanel(
+        stringResource(R.string.clipInspector_crop),
+        onClose = onClose,
+        options = ToolPanelOptions(
+            onConfirm = onClose,
+            actions = {
+                ChoiceChip(stringResource(R.string.phoneCommon_reset), false, onClick = {
+                    left = 0f; top = 0f; right = 0f; bottom = 0f
+                    send()
+                })
+            },
+        ),
+    ) {
+        ValueSlider(stringResource(R.string.common_left), left, room(right), ValueSliderOptions(::percent, { left = it }, onDone = ::send))
+        ValueSlider(stringResource(R.string.common_right), right, room(left), ValueSliderOptions(::percent, { right = it }, onDone = ::send))
+        ValueSlider(stringResource(R.string.common_top), top, room(bottom), ValueSliderOptions(::percent, { top = it }, onDone = ::send))
+        ValueSlider(stringResource(R.string.common_bottom), bottom, room(top), ValueSliderOptions(::percent, { bottom = it }, onDone = ::send))
     }
 }
 
 /** The shapes a mask is drawn from, by the document's names; null is no mask. */
 private val MASK_SHAPES = listOf(null, "linear", "mirror", "circle", "rectangle", "heart", "star")
 
-private fun shapeLabel(shape: String?) = when (shape) {
-    null -> "None"
-    "linear" -> "Line"
-    "mirror" -> "Band"
-    "rectangle" -> "Box"
+@Composable
+private fun shapeLabel(shape: String?): String = when (shape) {
+    null -> stringResource(R.string.phoneCommon_none)
+    "linear" -> stringResource(R.string.mediaPane_shapeLine)
+    "mirror" -> stringResource(R.string.phoneClipLook_band)
+    "rectangle" -> stringResource(R.string.phoneClipLook_box)
+    "circle" -> stringResource(R.string.mask_circle)
+    "heart" -> stringResource(R.string.mask_heart)
+    "star" -> stringResource(R.string.mask_star)
     else -> shape.replaceFirstChar { it.uppercase() }
 }
 
@@ -123,28 +137,62 @@ fun MaskPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Unit) {
         rest.forEach { masks.put(it) }
         onApply(JSONObject().put("masks", masks))
     }
-    ToolPanel("Mask", onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
-        Chips(MASK_SHAPES, shape, ::shapeLabel) {
+    ToolPanel(stringResource(R.string.mask_title), onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
+        Chips(MASK_SHAPES, shape, { shapeLabel(it) }) {
             shape = it
             send()
         }
         if (shape != null) {
-            ValueSlider("Feather", feather, 0f..1f, options = ValueSliderOptions({ "${(it * 100).toInt()}%" }, { feather = it }, onDone = ::send))
+            ValueSlider(stringResource(R.string.clipInspector_feather), feather, 0f..1f, ValueSliderOptions({ "${(it * 100).toInt()}%" }, { feather = it }, onDone = ::send))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                ChoiceChip("Keep inside", !invert, onClick = { invert = false; send() })
-                ChoiceChip("Keep outside", invert, onClick = { invert = true; send() })
+                ChoiceChip(stringResource(R.string.phoneClipLook_keepInside), !invert, onClick = { invert = false; send() })
+                ChoiceChip(stringResource(R.string.phoneClipLook_keepOutside), invert, onClick = { invert = true; send() })
             }
         }
     }
 }
 
 /** Which of a clip's three motions the Animation panel is showing. */
-private enum class Phase(val field: String, val title: String) { Enter("in", "In"), Exit("out", "Out"), Loop("loop", "Loop") }
+private enum class Phase(val field: String, @StringRes val title: Int) {
+    Enter("in", R.string.motion_in),
+    Exit("out", R.string.motion_out),
+    Loop("loop", R.string.motion_loop),
+}
 
 private val ENTRANCES = listOf("fade", "slide-left", "slide-right", "slide-up", "slide-down", "zoom-in", "zoom-out", "pop", "drop", "rise", "spin", "flip", "swing", "squash")
 private val LOOPS = listOf("pulse", "heartbeat", "float", "wiggle", "sway", "jitter", "spin", "flicker", "breathe")
+@androidx.annotation.StringRes
+private val MOVE_LABELS = mapOf(
+    "fade" to R.string.motion_fade,
+    "slide-left" to R.string.phoneClipLook_slideLeft,
+    "slide-right" to R.string.phoneClipLook_slideRight,
+    "slide-up" to R.string.phoneClipLook_slideUp,
+    "slide-down" to R.string.phoneClipLook_slideDown,
+    "zoom-in" to R.string.phoneClipLook_zoomIn,
+    "zoom-out" to R.string.phoneClipLook_zoomOut,
+    "pop" to R.string.motion_pop,
+    "drop" to R.string.motion_drop,
+    "rise" to R.string.motion_rise,
+    "spin" to R.string.motion_spin,
+    "flip" to R.string.motion_flip,
+    "swing" to R.string.motion_swing,
+    "squash" to R.string.motion_squash,
+    "pulse" to R.string.motion_pulse,
+    "heartbeat" to R.string.motion_heartbeat,
+    "float" to R.string.motion_float,
+    "wiggle" to R.string.motion_wiggle,
+    "sway" to R.string.motion_sway,
+    "jitter" to R.string.motion_jitter,
+    "flicker" to R.string.motion_flicker,
+    "breathe" to R.string.motion_breathe,
+)
 
-private fun moveLabel(kind: String?) = kind?.replace('-', ' ')?.replaceFirstChar { it.uppercase() } ?: "None"
+@Composable
+private fun moveLabel(kind: String?): String = when {
+    kind == null -> stringResource(R.string.phoneCommon_none)
+    kind in MOVE_LABELS -> stringResource(MOVE_LABELS.getValue(kind))
+    else -> kind.replace('-', ' ').replaceFirstChar { it.uppercase() }
+}
 
 /**
  * How the clip comes on, goes off, and moves all along (`motion`): a move
@@ -177,27 +225,33 @@ fun AnimationPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Uni
         onApply(JSONObject().put("motion", if (out.length() == 0) JSONObject.NULL else out))
     }
     // An entrance and an exit share the clip; each may take up to half of it.
-    val most = animationMaxDuration(phase, clip.duration)
-    ToolPanel("Animation", onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
+    val most = if (phase == Phase.Loop) 4f else (clip.duration / 2).coerceIn(0.1, 3.0).toFloat()
+    ToolPanel(stringResource(R.string.phoneClipLook_animation), onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             for (each in Phase.entries) {
-                ChoiceChip(each.title + if (kinds[each] != null) " •" else "", phase == each, onClick = {
+                ChoiceChip(stringResource(each.title) + if (kinds[each] != null) " •" else "", phase == each, onClick = {
                     phase = each
                     shown = kinds[each]
                     length = seconds.getValue(each)
                 })
             }
         }
-        PanelLabel(if (phase == Phase.Loop) "All along" else if (phase == Phase.Enter) "As it comes on" else "As it goes off")
-        Chips(listOf<String?>(null) + if (phase == Phase.Loop) LOOPS else ENTRANCES, shown, ::moveLabel) {
+        PanelLabel(stringResource(if (phase == Phase.Loop) R.string.phoneClipLook_allAlong else if (phase == Phase.Enter) R.string.phoneClipLook_comesOn else R.string.phoneClipLook_goesOff))
+        Chips(listOf<String?>(null) + if (phase == Phase.Loop) LOOPS else ENTRANCES, shown, { moveLabel(it) }) {
             shown = it
             send()
         }
         if (shown != null) {
-            ValueSlider(if (phase == Phase.Loop) "One lap" else "Length", length.coerceAtMost(most), 0.1f..most, options = ValueSliderOptions({ "%.1fs".format(it) }, { length = it }, onDone = ::send))
+            ValueSlider(
+                stringResource(if (phase == Phase.Loop) R.string.phoneClipLook_oneLap else R.string.motion_length),
+                length.coerceAtMost(most),
+                0.1f..most,
+                ValueSliderOptions(
+                    { "%.1fs".format(it) },
+                    { length = it },
+                    onDone = ::send,
+                ),
+            )
         }
     }
 }
-
-private fun animationMaxDuration(phase: Phase, duration: Double) =
-    if (phase == Phase.Loop) 4f else (duration / 2).coerceIn(0.1, 3.0).toFloat()

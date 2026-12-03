@@ -4,6 +4,8 @@
 package app.concat.editor.ui.components
 
 import androidx.compose.foundation.background
+import app.concat.editor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,15 +54,23 @@ import app.concat.editor.ui.theme.Spacing
 
 /** One of the desktop's glyphs, tinted. */
 @Composable
-fun ConcatIcon(icon: ImageVector, modifier: Modifier = Modifier, appearance: IconAppearance = IconAppearance()) {
-    Icon(icon, contentDescription = appearance.label, tint = appearance.tint, modifier = modifier.size(appearance.size))
+fun ConcatIcon(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = ConcatColors.fg, size: Dp = 22.dp, label: String? = null) {
+    Icon(icon, contentDescription = label, tint = tint, modifier = modifier.size(size))
 }
 
-
+@Composable
+fun ConcatIcon(icon: ImageVector, appearance: IconAppearance, modifier: Modifier = Modifier) {
+    ConcatIcon(icon, modifier, appearance.tint, appearance.size, appearance.label)
+}
 
 /** A round icon button: 40dp to touch, the glyph at 22. */
 @Composable
-fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, options: IconActionOptions = IconActionOptions()) {
+fun IconAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    options: IconActionOptions = IconActionOptions(),
+) {
     Box(
         options.modifier
             .size(options.box)
@@ -68,83 +78,87 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, options: I
             .clickable(enabled = options.enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .alpha(if (options.enabled) 1f else 0.35f),
         contentAlignment = Alignment.Center,
-    ) { ConcatIcon(icon, appearance = IconAppearance(options.tint, options.size, label)) }
+    ) { ConcatIcon(icon, tint = options.tint, size = options.size, label = label) }
 }
-
-
 
 /** The primary action: solid lime, dark ink. */
 @Composable
-fun AccentButton(text: String, onClick: () -> Unit, options: AccentButtonOptions = AccentButtonOptions()) {
+fun AccentButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    height: Dp = 40.dp,
+) {
     Row(
-        options.modifier
-            .height(options.height)
-            .clip(RoundedCornerShape(options.height / 2))
-            .background(if (options.enabled) ConcatColors.accent else ConcatColors.raised)
-            .clickable(enabled = options.enabled, role = Role.Button, onClick = onClick)
+        modifier
+            .height(height)
+            .clip(RoundedCornerShape(height / 2))
+            .background(if (enabled) ConcatColors.accent else ConcatColors.raised)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        val ink = if (options.enabled) ConcatColors.onAccent else ConcatColors.fgDim
-        if (options.icon != null) {
-            ConcatIcon(options.icon, appearance = IconAppearance(ink, 18.dp))
+        val ink = if (enabled) ConcatColors.onAccent else ConcatColors.fgDim
+        if (icon != null) {
+            ConcatIcon(icon, tint = ink, size = 18.dp)
             Spacer(Modifier.width(Spacing.xs + 2.dp))
         }
         Text(text, style = ConcatType.label.copy(fontSize = 14.sp), color = ink, maxLines = 1)
     }
 }
 
-
-
 /** A quiet action: raised surface, light text. */
 @Composable
-fun GhostButton(text: String, onClick: () -> Unit, options: GhostButtonOptions = GhostButtonOptions()) {
+fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, height: Dp = 40.dp) {
     Row(
-        options.modifier
-            .height(options.height)
-            .clip(RoundedCornerShape(options.height / 2))
+        modifier
+            .height(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(ConcatColors.raised)
-            .clickable(enabled = options.enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.lg)
-            .alpha(if (options.enabled) 1f else 0.4f),
+            .alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (options.icon != null) {
-            ConcatIcon(options.icon, appearance = IconAppearance(tint = ConcatColors.fg, size = 18.dp))
+        if (icon != null) {
+            ConcatIcon(icon, tint = ConcatColors.fg, size = 18.dp)
             Spacer(Modifier.width(Spacing.xs + 2.dp))
         }
         Text(text, style = ConcatType.label.copy(fontSize = 14.sp), color = ConcatColors.fg, maxLines = 1)
     }
 }
 
-
-
 /** A choice among a few: lime outline and text when picked. */
 @Composable
-fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, options: ChoiceChipOptions = ChoiceChipOptions()) {
+fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val shape = RoundedCornerShape(16.dp)
     Box(
-        options.modifier
+        modifier
             .height(32.dp)
             .clip(shape)
             .background(if (selected) ConcatColors.accentSoft else ConcatColors.raised)
             .border(1.dp, if (selected) ConcatColors.accent else Color.Transparent, shape)
-            .clickable(enabled = options.enabled, role = Role.RadioButton, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp)
-            .alpha(if (options.enabled) 1f else 0.4f),
+            .alpha(if (enabled) 1f else 0.4f),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = ConcatType.label, color = if (selected) ConcatColors.accent else ConcatColors.fg, maxLines = 1)
     }
 }
 
-
-
 /** A labelled slider with its value on the right, lime on a dark rail. */
 @Composable
-fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, options: ValueSliderOptions) {
+fun ValueSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    options: ValueSliderOptions,
+) {
     Column(options.modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = ConcatType.label, color = ConcatColors.fgMuted, modifier = Modifier.weight(1f))
@@ -168,15 +182,18 @@ fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Flo
     }
 }
 
-
-
 /**
  * A tool's options: a panel over the bottom of the timeline,
  * above the toolbar, so the preview stays in sight. A title row with a
  * close mark and (when it confirms) a check; the body scrolls when tall.
  */
 @Composable
-fun ToolPanel(title: String, onClose: () -> Unit, options: ToolPanelOptions = ToolPanelOptions(), content: @Composable ColumnScope.() -> Unit) {
+fun ToolPanel(
+    title: String,
+    onClose: () -> Unit,
+    options: ToolPanelOptions = ToolPanelOptions(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         options.modifier
             .fillMaxWidth()
@@ -192,7 +209,7 @@ fun ToolPanel(title: String, onClose: () -> Unit, options: ToolPanelOptions = To
             Modifier.fillMaxWidth().height(44.dp).padding(horizontal = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconAction(ConcatIcons.Close, "Close", onClose, options = IconActionOptions(size = 20.dp))
+            IconAction(ConcatIcons.Close, stringResource(R.string.voiceover_close), onClose, options = IconActionOptions(size = 20.dp))
             Text(
                 title,
                 style = ConcatType.heading,
@@ -205,9 +222,9 @@ fun ToolPanel(title: String, onClose: () -> Unit, options: ToolPanelOptions = To
             if (options.onConfirm != null) {
                 Box(
                     Modifier.padding(end = Spacing.xs).size(34.dp).clip(CircleShape).background(ConcatColors.accent)
-                        .clickable(role = Role.Button, onClickLabel = "Done", onClick = options.onConfirm),
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.phoneCommon_done), onClick = options.onConfirm),
                     contentAlignment = Alignment.Center,
-                ) { ConcatIcon(ConcatIcons.Check, appearance = IconAppearance(tint = ConcatColors.onAccent, size = 20.dp, label = "Done")) }
+                ) { ConcatIcon(ConcatIcons.Check, tint = ConcatColors.onAccent, size = 20.dp, label = stringResource(R.string.phoneCommon_done)) }
             }
         }
         // Weighted, so a body taller than the room left scrolls (or clips)
@@ -223,41 +240,45 @@ fun ToolPanel(title: String, onClose: () -> Unit, options: ToolPanelOptions = To
     }
 }
 
-
-
 /** One tool of the bottom toolbar: the glyph over its 11sp label. */
 @Composable
-fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit, options: ToolButtonOptions = ToolButtonOptions()) {
+fun ToolButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    width: Dp = 64.dp,
+) {
     Column(
-        options.modifier
-            .widthIn(min = options.width)
+        modifier
+            .widthIn(min = width)
             .fillMaxHeight()
             .clip(RoundedCornerShape(Radii.md))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = ConcatColors.accent),
-                enabled = options.enabled,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .alpha(if (options.enabled) 1f else 0.35f)
+            .alpha(if (enabled) 1f else 0.35f)
             .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        ConcatIcon(icon, appearance = IconAppearance(if (options.active) ConcatColors.accent else ConcatColors.fg, 24.dp))
+        ConcatIcon(icon, tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
         Spacer(Modifier.height(6.dp))
         Text(
             label,
             style = ConcatType.caption,
-            color = if (options.active) ConcatColors.accent else ConcatColors.fgMuted,
+            color = if (active) ConcatColors.accent else ConcatColors.fgMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
-
-
 
 /** A small label in the panels: what the next control is. */
 @Composable

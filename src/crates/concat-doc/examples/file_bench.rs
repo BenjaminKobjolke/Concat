@@ -75,10 +75,10 @@ fn project() -> Document<Model> {
         let len = TickLen::new(2 * second + (n as i64 % 7) * second / 10).unwrap();
         let content = match n % 20 {
             0..=13 => Content::Media(MediaCut::whole(files[n % FILES])),
-            14..=16 => Content::Title(Title {
+            14..=16 => Content::Title(Box::new(Title {
                 content: format!("Caption number {n}, a line long enough to wrap"),
                 ..Title::default()
-            }),
+            })),
             17 | 18 => Content::Shape(ShapeStyle::default()),
             _ => Content::Transition(Effect::new(draft.mint().unwrap(), "concat.dissolve")),
         };

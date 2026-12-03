@@ -759,6 +759,7 @@ pub struct Models {
     pub stage: Rc<VecModel<StageItemData>>,
     pub guides: Rc<VecModel<StageGuideData>>,
     pub media: Rc<VecModel<MediaItemData>>,
+    pub templates: Rc<VecModel<TemplateCardData>>,
     pub video_effects: Rc<VecModel<EffectData>>,
     pub audio_effects: Rc<VecModel<EffectData>>,
     /// The catalogue's shelves, one list per kind, and the shelf labels.
@@ -860,8 +861,10 @@ pub struct Models {
     pub font_families: Rc<VecModel<SharedString>>,
     /// Those of them the font picker's search lets through.
     pub font_matches: Rc<VecModel<SharedString>>,
-    /// The text presets the captions' style search lets through.
-    pub caption_styles: Rc<VecModel<TextPresetData>>,
+    /// The caption styles' cards.
+    pub caption_cards: Rc<VecModel<crate::ui::CaptionStyleCard>>,
+    /// The caption list's rows.
+    pub caption_rows: Rc<VecModel<crate::ui::CaptionRowData>>,
 }
 
 impl Models {
@@ -873,6 +876,7 @@ impl Models {
             stage: Rc::new(VecModel::default()),
             guides: Rc::new(VecModel::default()),
             media: Rc::new(VecModel::default()),
+            templates: Rc::new(VecModel::default()),
             video_effects: Rc::new(VecModel::default()),
             audio_effects: Rc::new(VecModel::default()),
             catalogue_effects: Rc::new(VecModel::default()),
@@ -938,7 +942,8 @@ impl Models {
             language_presets: Rc::new(VecModel::default()),
             font_families: Rc::new(VecModel::default()),
             font_matches: Rc::new(VecModel::default()),
-            caption_styles: Rc::new(VecModel::default()),
+            caption_cards: Rc::new(VecModel::default()),
+            caption_rows: Rc::new(VecModel::default()),
         }
     }
 }
@@ -1053,6 +1058,8 @@ pub struct Studio {
     /// Unsaved changes, and the timer that writes them.
     dirty: bool,
     autosave: slint::Timer,
+    /// The user's saved template bundles, loaded at startup and after saves.
+    saved_templates: Vec<concat_host::templates::TemplateInfo>,
 
     // ── the bin ──
     pub media: crate::panes::media_bin::MediaBin,
@@ -2035,6 +2042,7 @@ fn command_kind(command: &Command) -> &'static str {
             }
         }
         Command::PlaceCaptions { .. } => "Add captions",
+        Command::EditCaptions { .. } => "Edit captions",
         Command::SetCaptionLook { look: Some(_), .. } => "Caption style",
         Command::SetCaptionLook { look: None, .. } => "Captions to titles",
         Command::SetCover { cover: Some(_) } => "Set cover",
@@ -2951,6 +2959,7 @@ impl Studio {
         let languages = i18n::languages(&host.dirs);
         let recents = projects::recents(&host.dirs.config);
         let text_presets = presets::all(&host.dirs);
+        let saved_templates = templates::list(&host.dirs.config);
         let mut studio = Self {
             prefs,
             library: Default::default(),
@@ -2959,6 +2968,7 @@ impl Studio {
             document: Document::default(),
             dirty: false,
             autosave: slint::Timer::default(),
+            saved_templates,
             media: crate::panes::media_bin::MediaBin::default(),
             peaks: HashMap::new(),
             beats: HashMap::new(),

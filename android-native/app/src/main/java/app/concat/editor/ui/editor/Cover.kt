@@ -4,6 +4,8 @@
 package app.concat.editor.ui.editor
 
 import android.graphics.Bitmap
+import app.concat.editor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,15 +26,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.concat.editor.ui.components.AccentButton
 import app.concat.editor.ui.components.GhostButton
-import app.concat.editor.ui.components.GhostButtonOptions
 import app.concat.editor.ui.components.PanelLabel
 import app.concat.editor.ui.components.ToolPanel
+import app.concat.editor.ui.components.ToolPanelOptions
 import app.concat.editor.ui.icons.ConcatIcons
 import app.concat.editor.ui.theme.ConcatColors
 import app.concat.editor.ui.theme.Radii
 import app.concat.editor.ui.theme.Spacing
-import app.concat.editor.ui.components.AccentButtonOptions
-import app.concat.editor.ui.components.ToolPanelOptions
 
 /**
  * The cover (`setCover`): the frame under the playhead, a picture from the
@@ -40,8 +40,15 @@ import app.concat.editor.ui.components.ToolPanelOptions
  * card and the timeline's cover square show.
  */
 @Composable
-fun CoverPanel(cover: Bitmap?, named: Boolean, actions: CoverPanelActions) {
-    ToolPanel("Cover", onClose = actions.onClose, options = ToolPanelOptions(onConfirm = actions.onClose)) {
+fun CoverPanel(
+    cover: Bitmap?,
+    named: Boolean,
+    onFrame: () -> Unit,
+    onPicture: () -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit,
+) {
+    ToolPanel(stringResource(R.string.phoneCover_title), onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(Radii.sm)).background(ConcatColors.raised),
@@ -49,24 +56,17 @@ fun CoverPanel(cover: Bitmap?, named: Boolean, actions: CoverPanelActions) {
             ) {
                 val image = remember(cover) { cover?.asImageBitmap() }
                 if (image != null) {
-                    Image(image, contentDescription = "The cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Image(image, contentDescription = stringResource(R.string.phoneCover_image), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                PanelLabel(if (named) "Shown on the project's card." else "A frame early in the edit, until you choose one.")
+                PanelLabel(stringResource(if (named) R.string.phoneCover_named else R.string.phoneCover_unnamed))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    AccentButton("This frame", actions.onFrame, options = AccentButtonOptions(icon = ConcatIcons.Frame))
-                    GhostButton("From photos", actions.onPicture, options = GhostButtonOptions(icon = ConcatIcons.Image))
+                    AccentButton(stringResource(R.string.phoneCover_thisFrame), onFrame, icon = ConcatIcons.Frame)
+                    GhostButton(stringResource(R.string.phoneCover_fromPhotos), onPicture, icon = ConcatIcons.Image)
                 }
-                if (named) GhostButton("Use the edit's", actions.onReset, options = GhostButtonOptions(icon = ConcatIcons.Reset))
+                if (named) GhostButton(stringResource(R.string.phoneCover_useEdits), onReset, icon = ConcatIcons.Reset)
             }
         }
     }
 }
-
-data class CoverPanelActions(
-    val onFrame: () -> Unit,
-    val onPicture: () -> Unit,
-    val onReset: () -> Unit,
-    val onClose: () -> Unit,
-)
