@@ -42,6 +42,7 @@ mod grading;
 mod host;
 mod i18n;
 mod keymap;
+mod live;
 mod meters;
 mod motion_tiles;
 mod platform;
@@ -1379,6 +1380,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     editor.on_clip_released(on_window!(|state| {
         state.clip_released();
+        state.apply_deferred_live_edits();
     }));
 
     // ── drag and drop from the library ──
@@ -2179,8 +2181,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_confirm_dismissed(on_window!(|state| {
         state.confirm = None;
     }));
-    app.on_remote_edit_take_back(on_window!(|state| {
-        state.take_back_lent();
+    app.on_live_edit_stop(on_window!(|state| {
+        state.handle(Msg::Settings(SettingsMsg::LiveEditChanged(false)));
     }));
 
     app.on_relink_all(on_window!(|state| {
@@ -2424,6 +2426,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_server_enabled_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ServerEnabledChanged(on)));
+    }));
+    app.on_settings_live_edit_enabled_changed(on_window!(|state, on: bool| {
+        state.handle(Msg::Settings(SettingsMsg::LiveEditChanged(on)));
     }));
     app.on_settings_server_host_edited(on_window!(|state, text: SharedString| {
         state.handle(Msg::Settings(SettingsMsg::ServerHostEdited(

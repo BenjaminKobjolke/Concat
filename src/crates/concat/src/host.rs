@@ -16,6 +16,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use concat_doc::model::MediaKind;
 use concat_host::export::Exporter;
@@ -63,6 +64,8 @@ pub struct Host {
     pub server: Option<concat_server::Server>,
     /// Which project folders are open, here or over the socket.
     pub open_projects: concat_api::OpenProjects,
+    /// Whether this window's session is available for live script edits.
+    pub live_edit_enabled: Arc<AtomicBool>,
 }
 
 impl Host {
@@ -93,6 +96,7 @@ impl Host {
             speech: Arc::new(Speech::new()),
             server: None,
             open_projects: concat_api::OpenProjects::default(),
+            live_edit_enabled: Arc::new(AtomicBool::new(false)),
         };
         // Every effect's pipeline, compiled while the window opens rather
         // than at the first frame each effect draws.

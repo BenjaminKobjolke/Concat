@@ -30,6 +30,13 @@ impl Studio {
     // ── publishing ──
 
     pub fn publish(&self, app: &App, models: &Models) {
+        let live_status = self
+            .live_project_name
+            .as_deref()
+            .filter(|_| self.live_connections > 0)
+            .map(|name| tf("studio.liveAgentEditing", &[&name]))
+            .unwrap_or_default();
+        app.set_live_edit_status(live_status.into());
         // The tray's three menu labels and the tooltips' bare-letter
         // hints, spelled from the keymap so a rebind moves the words
         // with the key. An action left unbound shows an em dash rather

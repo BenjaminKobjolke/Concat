@@ -78,8 +78,6 @@ mod gestures;
 mod inspector;
 mod keyboard;
 mod keyframes;
-mod lend;
-pub use lend::WindowLender;
 mod menus;
 #[cfg(test)]
 mod merge_words_tests;
@@ -1119,9 +1117,6 @@ pub struct Studio {
     pub unread_pending: Option<String>,
     /// What the confirmation sheet is asking about, while it is up.
     pub confirm: Option<Confirm>,
-    /// The project lent to a caller of the API server, while it is: the
-    /// folder as the window had it open. See `lend`.
-    pub lent: Option<String>,
     /// The clip whose incoming transition is selected, while no clip is:
     /// a transition is picked on its own, not as part of the clip it rides
     /// into. Read through [`Studio::selected_transition`], which holds it
@@ -1177,6 +1172,12 @@ pub struct Studio {
     pub workspace: (f32, f32),
     pub divider_press: Option<(usize, f32, f32)>,
     pub gesture: Gesture,
+    /// Script edits waiting for an active pointer gesture to finish.
+    pub(crate) pending_live_edits: Vec<(u64, Command)>,
+    /// Connections currently attached to the live editing session.
+    pub live_connections: usize,
+    /// Name kept for the status bar while agents remain attached.
+    pub live_project_name: Option<String>,
     /// The snap lines of a stage move in flight; empty between moves.
     pub stage_guides: Vec<StageGuideData>,
     /// Where the inspector should go, and a count that changes every time
@@ -2916,6 +2917,8 @@ impl Studio {
     /// read off disk.
     pub fn new(host: Host) -> Self {
         let prefs = Preferences::load(&host.dirs);
+        host.live_edit_enabled
+            .store(prefs.live_edit, std::sync::atomic::Ordering::SeqCst);
         // The panels where the last session left them, while Settings says
         // to; a saved dock this build cannot read is the default instead.
         let saved = prefs.layout.as_ref().filter(|_| prefs.remembers_layout());
@@ -2985,7 +2988,6 @@ impl Studio {
             relink: crate::panes::relink::RelinkPane::default(),
             unread_pending: None,
             confirm: None,
-            lent: None,
             transition_selected: None,
             preview_full: false,
             full_screen_shown: false,
@@ -3011,6 +3013,9 @@ impl Studio {
             workspace: (0.0, 0.0),
             divider_press: None,
             gesture: Gesture::None,
+            pending_live_edits: Vec::new(),
+            live_connections: 0,
+            live_project_name: None,
             stage_guides: Vec::new(),
             inspector_jump: (0, "", ""),
             media_jump: 0,

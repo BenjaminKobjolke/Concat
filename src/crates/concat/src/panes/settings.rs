@@ -79,6 +79,7 @@ pub enum SettingsMsg {
     DownloadSourceChanged(i32),
     DownloadBaseEdited(String),
     ServerEnabledChanged(bool),
+    LiveEditChanged(bool),
     /// The address half of where the server listens; the port is its own
     /// field, so a person types "127.0.0.1" and "7420" and never a colon.
     /// These four change the page's draft and nothing else.
@@ -508,6 +509,11 @@ impl SettingsPane {
                 studio.prefs.server.enabled = on;
                 studio.prefs.save(&studio.host.dirs);
                 self.apply_server(studio);
+            }
+            SettingsMsg::LiveEditChanged(on) => {
+                studio.prefs.live_edit = on;
+                studio.host.live_edit_enabled.store(on, Ordering::SeqCst);
+                studio.prefs.save(&studio.host.dirs);
             }
             // A keystroke at a time, and only the draft: nothing is saved
             // and the server runs on until Apply.
@@ -982,6 +988,7 @@ impl SettingsPane {
         self.server_error.clear();
         let exporter = studio.host.exporter.clone();
         let open_projects = studio.host.open_projects.clone();
+        let live_edit_enabled = studio.host.live_edit_enabled.clone();
         let dirs = studio.host.dirs.clone();
         let prefs = &studio.prefs.server;
         if !prefs.enabled {
@@ -1015,7 +1022,9 @@ impl SettingsPane {
                     let mut api = concat_api::Api::new(events)?;
                     api.share_exporter(exporter);
                     api.share_open_projects(open_projects);
-                    api.set_lender(std::sync::Arc::new(crate::studio::WindowLender));
+                    api.set_window_link(std::sync::Arc::new(crate::live::WindowLiveLink::new(
+                        live_edit_enabled,
+                    )));
                     Ok(api)
                 })
             });
@@ -1275,6 +1284,7 @@ impl SettingsPane {
             download_source: self.download_source as i32,
             download_base: self.download_base.as_str().into(),
             server_enabled: studio.prefs.server.enabled,
+            live_edit_enabled: studio.prefs.live_edit,
             server_host: server_host.as_str().into(),
             server_port: self.server_draft.port(applied),
             server_token: self.server_draft.token(applied).into(),

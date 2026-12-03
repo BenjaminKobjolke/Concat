@@ -100,6 +100,7 @@ export struct SettingsData {
     download-base: string,
     /// the Concat API served on a socket while the window is open
     server-enabled: bool,
+    live-edit-enabled: bool,
     /// the two halves of "127.0.0.1:7420", as typed: what is applied
     /// until a field is edited, and the edit after
     server-host: string,
@@ -703,6 +704,7 @@ export component SettingsDialog inherits Sheet {
     callback download-source-changed(index: int);
     callback download-base-edited(text: string);
     callback server-enabled-changed(on: bool);
+    callback live-edit-enabled-changed(on: bool);
     callback server-host-edited(text: string);
     callback server-port-edited(port: int);
     callback server-token-edited(text: string);
@@ -1434,6 +1436,15 @@ export component SettingsDialog inherits Sheet {
                         font-size: Theme.fs-prose;
                         wrap: word-wrap;
                     }
+                }
+
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.liveEditing");
+                    hint: I18n.t("settings.liveEditingHint");
+                    switchable: true;
+                    on: root.data.live-edit-enabled;
+                    switched(on) => { root.live-edit-enabled-changed(on); }
                 }
 
                 DialogSection {

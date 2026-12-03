@@ -159,6 +159,7 @@ impl Drop for Place {
 /// taken out when the connection ends.
 struct Registered {
     connections: Connections,
+    hub: Hub,
     id: u64,
 }
 
@@ -167,6 +168,7 @@ impl Drop for Registered {
         if let Ok(mut connections) = self.connections.lock() {
             connections.remove(&self.id);
         }
+        self.hub.disconnect(self.id);
     }
 }
 
@@ -259,7 +261,13 @@ fn admit<S: Socket>(stream: S, door: &Door) {
 }
 
 /// One caller, start to end: the handshake, then a call per line.
-fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending: Place) {
+fn connection<S: Socket>(
+    mut stream: S,
+    door: Door,
+    connection_id: u64,
+    peer: Peer,
+    pending: Place,
+) {
     let deadline = Instant::now() + AUTH_TIMEOUT;
     let Some((first, rest)) = first_line(&mut stream, deadline) else {
         // Silent, too slow, too long, or gone: the socket closes as it
@@ -294,7 +302,7 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
     if stream.read_timeout(None).is_err() || writer.write_timeout(Some(WRITE_TIMEOUT)).is_err() {
         return;
     }
-    let Some(outbox) = Outbox::start(writer, id) else {
+    let Some(outbox) = Outbox::start(writer, connection_id) else {
         return;
     };
     let _registered = match door.connections.lock() {
@@ -303,7 +311,7 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
             // before it hangs up; see `Server::stop`.
             let queued = outbox.clone();
             connections.insert(
-                id,
+                connection_id,
                 Box::new(move |drain| {
                     if drain {
                         queued.close();
@@ -313,7 +321,8 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
             );
             Registered {
                 connections: Arc::clone(&door.connections),
-                id,
+                hub: door.hub.clone(),
+                id: connection_id,
             }
         }
         Err(_) => return,
@@ -334,11 +343,14 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
         if line.trim().is_empty() {
             continue;
         }
-        let (id, response) = match Call::parse(&line) {
-            Ok(call) => (call.id, door.hub.call(call.request)),
-            Err((id, error)) => (id, Response::Error(error)),
+        let (request_id, response) = match Call::parse(&line) {
+            Ok(call) => (call.id, door.hub.call_from(connection_id, call.request)),
+            Err((request_id, error)) => (request_id, Response::Error(error)),
         };
-        if !outbox.send(Message::Reply { id, response }) {
+        if !outbox.send(Message::Reply {
+            id: request_id,
+            response,
+        }) {
             break;
         }
     }

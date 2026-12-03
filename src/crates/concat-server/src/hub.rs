@@ -27,8 +27,18 @@ pub type Subscriber = Arc<dyn Fn(&Event) -> bool + Send + Sync>;
 
 /// One call waiting its turn.
 struct Task {
-    request: Request,
-    respond: Box<dyn FnOnce(Response) + Send>,
+    work: Work,
+    respond: Option<Box<dyn FnOnce(Response) + Send>>,
+}
+
+enum Work {
+    Call {
+        request: Request,
+        connection: Option<u64>,
+    },
+    Disconnect {
+        connection: u64,
+    },
 }
 
 /// The API's front door, shared by every transport. Cheap to clone.
@@ -89,20 +99,33 @@ impl Hub {
                     // CLI's server and the tests, not the window built
                     // with `--profile app`, which aborts on any panic.
                     let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        api.dispatch(task.request)
+                        match task.work {
+                            Work::Call {
+                                request,
+                                connection,
+                            } => Some(api.dispatch_from(connection, request)),
+                            Work::Disconnect { connection } => {
+                                api.disconnect(connection);
+                                None
+                            }
+                        }
                     }))
                     .unwrap_or_else(|panic| {
-                        let what = panic
-                            .downcast_ref::<&str>()
-                            .map(|text| (*text).to_owned())
-                            .or_else(|| panic.downcast_ref::<String>().cloned())
-                            .unwrap_or_else(|| "an unknown panic".to_owned());
-                        Response::Error(ApiError::new(
-                            ErrorCode::Failed,
-                            format!("the method failed inside the server: {what}"),
-                        ))
+                        Some({
+                            let what = panic
+                                .downcast_ref::<&str>()
+                                .map(|text| (*text).to_owned())
+                                .or_else(|| panic.downcast_ref::<String>().cloned())
+                                .unwrap_or_else(|| "an unknown panic".to_owned());
+                            Response::Error(ApiError::new(
+                                ErrorCode::Failed,
+                                format!("the method failed inside the server: {what}"),
+                            ))
+                        })
                     });
-                    (task.respond)(response);
+                    if let (Some(response), Some(respond)) = (response, task.respond) {
+                        respond(response);
+                    }
                 }
                 api.finish();
             })
@@ -122,6 +145,15 @@ impl Hub {
 
     /// Runs one request on the API's thread and waits for its response.
     pub fn call(&self, request: Request) -> Response {
+        self.call_as(None, request)
+    }
+
+    /// Runs a request and records the transport connection that made it.
+    pub fn call_from(&self, connection: u64, request: Request) -> Response {
+        self.call_as(Some(connection), request)
+    }
+
+    fn call_as(&self, connection: Option<u64>, request: Request) -> Response {
         let gone = || {
             Response::Error(ApiError::new(
                 ErrorCode::Failed,
@@ -130,10 +162,13 @@ impl Hub {
         };
         let (answer, wait) = mpsc::channel::<Response>();
         let task = Task {
-            request,
-            respond: Box::new(move |response| {
+            work: Work::Call {
+                request,
+                connection,
+            },
+            respond: Some(Box::new(move |response| {
                 let _ = answer.send(response);
-            }),
+            })),
         };
         let sent = match self.tasks.lock() {
             Ok(tasks) => tasks.as_ref().is_some_and(|tasks| tasks.send(task).is_ok()),
@@ -143,6 +178,19 @@ impl Hub {
             return gone();
         }
         wait.recv().unwrap_or_else(|_| gone())
+    }
+
+    /// Runs after a transport connection has ended, in order with its calls.
+    pub fn disconnect(&self, connection: u64) {
+        let task = Task {
+            work: Work::Disconnect { connection },
+            respond: None,
+        };
+        if let Ok(tasks) = self.tasks.lock()
+            && let Some(tasks) = tasks.as_ref()
+        {
+            let _ = tasks.send(task);
+        }
     }
 
     /// Registers a way to hand events to one caller.

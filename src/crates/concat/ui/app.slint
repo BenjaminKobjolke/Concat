@@ -50,7 +50,8 @@ import {
     MissingMediaItem,
 } from "dialogs/relink.slint";
 import { ConfirmData, ConfirmDialog } from "dialogs/confirm.slint";
-import { RemoteEditData, RemoteEditDialog } from "dialogs/remote-edit.slint";
+import { Button } from "primitives/modal.slint";
+import { Glyph } from "icons.slint";
 import { CaptionsDialog, CaptionsSheetData } from "dialogs/captions.slint";
 import { Speech, SpeechDialog, SpeechSheetData } from "dialogs/speech.slint";
 import { NewVoiceData, NewVoiceDialog } from "dialogs/new-voice.slint";
@@ -306,6 +307,8 @@ export component App inherits Window {
     // the library callbacks above.
     in property <string> project-name: I18n.t("common.untitledProject");
     in property <string> project-status: I18n.t("common.saved");
+    in property <string> live-edit-status;
+    callback live-edit-stop();
     in property <bool> macos;
     /// A sheet with pages of its own is the whole window, inside its safe
     /// area in any window too narrow for it to float as a card with room
@@ -321,7 +324,7 @@ export component App inherits Window {
     /// then, and nothing that acts on what the sheet covers.
     property <bool> sheet-up: root.start.composing || root.export.open || root.settings.open
         || root.project-sheet.open || root.new-voice.open || root.relink.open
-        || root.confirm.open || root.remote-edit.open;
+        || root.confirm.open;
     /// Which floating tool card is in front: "captions" or "speech". The
     /// one opened or grabbed last; Escape closes it first.
     property <string> front-tool: "captions";
@@ -407,6 +410,7 @@ export component App inherits Window {
     callback settings-download-source-changed(index: int);
     callback settings-download-base-edited(text: string);
     callback settings-server-enabled-changed(on: bool);
+    callback settings-live-edit-enabled-changed(on: bool);
     callback settings-server-host-edited(text: string);
     callback settings-server-port-edited(port: int);
     callback settings-server-token-edited(text: string);
@@ -636,7 +640,6 @@ export component App inherits Window {
             // finishes the activity, so Back with Export or a sheet open
             // quit the app, a running export with it.
             if (event.text == Key.Escape || event.text == Key.Back) {
-                if (root.remote-edit.open) { return accept; }
                 if (root.confirm.open) { root.confirm-dismissed(); return accept; }
                 if (root.relink.open) { root.relink-dismiss(); return accept; }
                 if (root.new-voice.open) {
@@ -990,6 +993,7 @@ export component App inherits Window {
         download-source-changed(index) => { root.settings-download-source-changed(index); }
         download-base-edited(text) => { root.settings-download-base-edited(text); }
         server-enabled-changed(on) => { root.settings-server-enabled-changed(on); }
+        live-edit-enabled-changed(on) => { root.settings-live-edit-enabled-changed(on); }
         server-host-edited(text) => { root.settings-server-host-edited(text); }
         server-port-edited(port) => { root.settings-server-port-edited(port); }
         server-token-edited(text) => { root.settings-server-token-edited(text); }
@@ -1099,22 +1103,40 @@ export component App inherits Window {
         dismissed => { root.confirm-dismissed(); }
     }
 
-    // The project is lent to an agent through the API server: over every
-    // other sheet, and nothing but Take back gets past it.
-    in property <RemoteEditData> remote-edit;
-    callback remote-edit-take-back();
-
-    RemoteEditDialog {
-        inset-top: root.safe-area-insets.top;
-        inset-bottom: root.safe-area-insets.bottom;
-        inset-left: root.safe-area-insets.left;
-        inset-right: root.safe-area-insets.right;
+    // Scripts edit the project shown here; Stop turns live access off.
+    if root.live-edit-status != "": Rectangle {
         x: 0;
-        y: root.sheets-top;
+        y: root.own-window-buttons ? 32px : 0px;
         width: root.width;
-        height: root.height - root.sheets-top;
-        data: root.remote-edit;
-        take-back => { root.remote-edit-take-back(); }
+        height: Theme.h + Theme.gap * 2;
+        background: Theme.panel;
+        border-color: Theme.line;
+        border-width: 1px;
+        HorizontalLayout {
+            padding-left: Theme.pad;
+            padding-right: Theme.pad;
+            spacing: Theme.gap;
+            Text {
+                horizontal-stretch: 1;
+                text: root.live-edit-status;
+                color: Theme.fg;
+                font-family: Theme.font;
+                font-size: Theme.fs-prose;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            Button {
+                label: I18n.t("studio.liveAgentStop");
+                glyph: Glyph.none;
+                primary: false;
+                danger: false;
+                ghost: false;
+                block: false;
+                large: false;
+                square: false;
+                clicked => { root.live-edit-stop(); }
+            }
+        }
     }
 
     // Over everything but the tooltips and the menus, the sheets included:

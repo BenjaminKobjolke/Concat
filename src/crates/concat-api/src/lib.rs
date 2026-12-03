@@ -31,9 +31,9 @@
 #[cfg(feature = "schema")]
 mod contract;
 mod job;
-mod lend;
+pub mod live;
 #[cfg(test)]
-mod lend_tests;
+mod live_tests;
 pub mod message;
 #[cfg(test)]
 mod project_close_tests;
@@ -87,7 +87,6 @@ const CAPABILITIES: &[&str] = &["events", "captions", "models", "speech"];
 /// added to the types is in the schema on the next build.
 #[cfg(feature = "schema")]
 pub use contract::contract_schema;
-pub use lend::Lender;
 
 /// The JSON Schema of [`Request`] alone; see [`contract_schema`] for the
 /// whole contract.
@@ -248,8 +247,8 @@ pub struct Api {
     /// Which project folders are open on this machine, across this API
     /// and a window it is embedded in.
     open: OpenProjects,
-    /// What the window has lent this API of the projects it had open.
-    lending: lend::Lending,
+    /// The window that can serve live calls against its own session.
+    window_link: Option<Arc<dyn live::WindowLink>>,
     titles: Titles,
     cutouts: Arc<Cutouts>,
     stabilizers: Arc<Stabilizers>,
@@ -329,7 +328,7 @@ impl Api {
             sessions: BTreeMap::new(),
             roots: Vec::new(),
             open: OpenProjects::default(),
-            lending: lend::Lending::default(),
+            window_link: None,
             events,
             jobs: Jobs::default(),
             dirs,
@@ -392,10 +391,9 @@ impl Api {
         self.open = open;
     }
 
-    /// Takes the embedding window as a lender: from here on a project the
-    /// window has open is asked for instead of refused; see [`Lender`].
-    pub fn set_lender(&mut self, lender: Arc<dyn Lender>) {
-        self.lending.set_lender(lender);
+    /// Takes an embedding window as the live edit target when it opts in.
+    pub fn set_window_link(&mut self, window: Arc<dyn live::WindowLink>) {
+        self.window_link = Some(window);
     }
 
     /// Confines every write to `roots`: from here on a created project, an
@@ -466,11 +464,50 @@ impl Api {
     /// Runs one request. The response is what the request is worth; a job
     /// it begins reports through the sink from then on.
     pub fn dispatch(&mut self, request: Request) -> Response {
-        self.jobs.reap(&self.book);
-        self.run(request).into()
+        self.dispatch_from(None, request)
     }
 
-    fn run(&mut self, request: Request) -> Result<Reply, ApiError> {
+    /// Runs a request on behalf of one transport connection. The id is
+    /// carried into edit history so a script cannot undo another caller's work.
+    pub fn dispatch_from(&mut self, connection: Option<u64>, request: Request) -> Response {
+        self.jobs.reap(&self.book);
+        self.run(request, connection).into()
+    }
+
+    /// Releases the API history ownership for a transport connection that ended.
+    pub fn disconnect(&mut self, connection: u64) {
+        for session in self.sessions.values_mut() {
+            session.disconnect_script(connection);
+        }
+        if let Some(window) = &self.window_link {
+            window.detach(connection);
+        }
+    }
+
+    fn attached_window(
+        &self,
+        connection: Option<u64>,
+        path: &str,
+    ) -> Result<Option<(&dyn live::WindowLink, u64)>, ApiError> {
+        let Some(connection) = connection else {
+            return Ok(None);
+        };
+        let Some(window) = self.window_link.as_deref() else {
+            return Ok(None);
+        };
+        if !window.attached(connection, path) {
+            return Ok(None);
+        }
+        if !window.enabled() {
+            return Err(ApiError::new(
+                ErrorCode::Refused,
+                "live editing is turned off",
+            ));
+        }
+        Ok(Some((window, connection)))
+    }
+
+    fn run(&mut self, request: Request, connection: Option<u64>) -> Result<Reply, ApiError> {
         let view = |view: EditorView| Ok(Reply::View(Box::new(view)));
         match request {
             Request::Version => Ok(Reply::Version(self.version())),
@@ -479,35 +516,108 @@ impl Api {
                 name,
                 video,
             } => view(self.create(&location, &name, video.unwrap_or_default())?),
-            Request::ProjectOpen { path } => view(self.open(&path)?),
+            Request::ProjectOpen { path } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)?
+                    && let Some(window_view) = window.open(connection, &path)?
+                {
+                    return Ok(Reply::View(Box::new(window_view)));
+                }
+                if let Some((window, connection)) = connection.and_then(|connection| {
+                    self.window_link
+                        .as_ref()
+                        .filter(|window| window.enabled())
+                        .map(|window| (window, connection))
+                }) && let Some(window_view) = window.open(connection, &path)?
+                {
+                    return Ok(Reply::View(Box::new(window_view)));
+                }
+                view(self.open(&path)?)
+            }
             Request::ProjectClose { path, save } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    if save {
+                        window.save(connection, &path, None)?;
+                    }
+                    window.close(connection, &path);
+                    return Ok(Reply::Done(Done {}));
+                }
                 self.close(&path, save)?;
                 Ok(Reply::Done(Done {}))
             }
             Request::ProjectList => Ok(Reply::Projects(self.recents())),
-            Request::ProjectGet { path } => view(view_of(self.session(&path)?, None)),
-            Request::ProjectDocument { path } => Ok(Reply::Document(document_json(
-                &self.session(&path)?.document(),
-            ))),
+            Request::ProjectGet { path } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    let window_view = window
+                        .open(connection, &path)?
+                        .ok_or_else(|| not_open(&path))?;
+                    return Ok(Reply::View(Box::new(window_view)));
+                }
+                view(view_of(self.session(&path)?, None))
+            }
+            Request::ProjectDocument { path } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    return Ok(Reply::Document(document_json(
+                        &window.document(connection, &path)?,
+                    )));
+                }
+                Ok(Reply::Document(document_json(
+                    &self.session(&path)?.document(),
+                )))
+            }
             Request::ProjectSave { path, name } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    window.save(connection, &path, name.as_deref())?;
+                    return Ok(Reply::Done(Done {}));
+                }
                 self.save(&path, name.as_deref())?;
                 Ok(Reply::Done(Done {}))
             }
             Request::ProjectSetVideo { path, video } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    return view(window.set_video(connection, &path, video)?);
+                }
                 let frame = video.doc().map_err(ApiError::invalid)?;
                 let session = self.session(&path)?;
                 let sequence = session.showing().ok_or_else(|| {
                     ApiError::new(ErrorCode::Refused, "There is no timeline open")
                 })?;
-                view(self.apply_doc(&path, DocCommand::SetTimelineVideo { sequence, frame })?)
+                view(self.apply_doc_owned(
+                    &path,
+                    DocCommand::SetTimelineVideo { sequence, frame },
+                    connection,
+                )?)
             }
-            Request::EditApply { path, command } => view(self.apply(&path, *command)?),
+            Request::EditApply { path, command } => {
+                let live = self.attached_window(connection, &path)?;
+                view(match live {
+                    Some((window, connection)) => window.apply(connection, &path, *command)?,
+                    None => match connection {
+                        Some(connection) => self.apply_from(connection, &path, *command)?,
+                        None => self.apply(&path, *command)?,
+                    },
+                })
+            }
             Request::EditUndo { path } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    return Ok(Reply::View(Box::new(window.undo(connection, &path)?)));
+                }
                 let session = self.session_mut(&path)?;
-                session.undo();
+                if let Some(connection) = connection {
+                    session.undo_from(connection).map_err(|_| {
+                        ApiError::new(
+                            ErrorCode::Refused,
+                            "this connection cannot undo a newer edit",
+                        )
+                    })?;
+                } else {
+                    session.undo();
+                }
                 view(view_of(session, None))
             }
             Request::EditRedo { path } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    return Ok(Reply::View(Box::new(window.redo(connection, &path)?)));
+                }
                 let session = self.session_mut(&path)?;
                 session.redo();
                 view(view_of(session, None))
@@ -515,7 +625,18 @@ impl Api {
             Request::MediaProbe { path } => {
                 Ok(Reply::Media(media::probe(&path).map_err(ApiError::failed)?))
             }
-            Request::MediaImport { path, file } => view(self.import(&path, &file)?),
+            Request::MediaImport { path, file } => {
+                if let Some((window, connection)) = self.attached_window(connection, &path)? {
+                    let media = media::probe(&file)
+                        .map_err(ApiError::failed)?
+                        .to_new_media();
+                    return view(window.import(connection, &path, media)?);
+                }
+                match connection {
+                    Some(connection) => view(self.import_from(connection, &path, &file)?),
+                    None => view(self.import(&path, &file)?),
+                }
+            }
             Request::CatalogueList { kind } => Ok(Reply::Packages(catalogue(kind.as_deref())?)),
             Request::TemplateList => Ok(Reply::Templates(templates::list(&self.dirs.config))),
             Request::ShapesList => Ok(Reply::Shapes(shape_cards())),
@@ -717,14 +838,10 @@ impl Api {
     /// Opens a session on a project the host just described and puts it at
     /// the front of the recents list.
     fn adopt(&mut self, info: ProjectInfo) -> Result<EditorView, ApiError> {
-        self.lending.borrow(&self.open, &info.path)?;
         if let Err(refusal) = self.open.claim(&info.path, Holder::Api) {
-            self.lending.returned(&info.path);
-            // A window holding it is the case an agent meets: say how to
-            // go through that window instead of around it.
             let how = match &refusal {
                 Refusal::Elsewhere(owner) if owner.role == "window" => {
-                    ". To work on it from an agent, turn on Settings > Automation in that window and run the agent with `concat --mcp window`: the window then lends it until the agent closes it"
+                    ". To edit it through the window, turn on live editing in Settings > Automation"
                 }
                 Refusal::Elsewhere(_) => ". Close it there first",
                 Refusal::Here(_) => "",
@@ -738,7 +855,6 @@ impl Api {
             Ok(session) => session,
             Err(error) => {
                 self.open.release(&info.path);
-                self.lending.returned(&info.path);
                 return Err(ApiError::failed(error));
             }
         };
@@ -762,7 +878,6 @@ impl Api {
             .ok_or_else(|| not_open(path));
         if closed.is_ok() {
             self.open.release(path);
-            self.lending.returned(path);
         }
         closed
     }
@@ -785,6 +900,25 @@ impl Api {
 
     /// [`Request::EditApply`].
     pub fn apply(&mut self, path: &str, command: Command) -> Result<EditorView, ApiError> {
+        self.apply_with_owner(None, path, command)
+    }
+
+    /// Applies a script edit and records which connection owns its undo step.
+    pub fn apply_from(
+        &mut self,
+        connection: u64,
+        path: &str,
+        command: Command,
+    ) -> Result<EditorView, ApiError> {
+        self.apply_with_owner(Some(connection), path, command)
+    }
+
+    fn apply_with_owner(
+        &mut self,
+        owner: Option<u64>,
+        path: &str,
+        command: Command,
+    ) -> Result<EditorView, ApiError> {
         // A cover of a picture is a still of the bin: added first, when it
         // is not there, then named.
         if let Command::SetCover {
@@ -799,25 +933,57 @@ impl Api {
                 .any(|(_, media)| media.path == *file);
             if !held {
                 let media = media::probe(file).map_err(ApiError::failed)?.to_new_media();
-                self.apply_doc(path, DocCommand::AddMedia { media })?;
+                self.apply_doc_owned(path, DocCommand::AddMedia { media }, owner)?;
             }
         }
         let document = self.session(path)?.document();
         let command = wire::to_doc(&document, &command).map_err(ApiError::invalid)?;
-        self.apply_doc(path, command)
+        self.apply_doc_owned(path, command, owner)
     }
 
     /// Applies one of the document's own commands.
     pub fn apply_doc(&mut self, path: &str, command: DocCommand) -> Result<EditorView, ApiError> {
+        self.apply_doc_owned(path, command, None)
+    }
+
+    fn apply_doc_owned(
+        &mut self,
+        path: &str,
+        command: DocCommand,
+        owner: Option<u64>,
+    ) -> Result<EditorView, ApiError> {
         let session = self.session_mut(path)?;
-        let change = session.apply(&command).map_err(refused)?;
+        let change = match owner {
+            Some(owner) => session.apply_from(owner, &command),
+            None => session.apply(&command),
+        }
+        .map_err(refused)?;
         Ok(view_of(session, change.applied.created))
     }
 
     /// Probes `file` and adds it to the bin of the project at `path`.
     pub fn import(&mut self, path: &str, file: &str) -> Result<EditorView, ApiError> {
+        self.import_owned(path, file, None)
+    }
+
+    /// Imports media and records the script connection as its history owner.
+    pub fn import_from(
+        &mut self,
+        connection: u64,
+        path: &str,
+        file: &str,
+    ) -> Result<EditorView, ApiError> {
+        self.import_owned(path, file, Some(connection))
+    }
+
+    fn import_owned(
+        &mut self,
+        path: &str,
+        file: &str,
+        owner: Option<u64>,
+    ) -> Result<EditorView, ApiError> {
         let media = media::probe(file).map_err(ApiError::failed)?.to_new_media();
-        self.apply_doc(path, DocCommand::AddMedia { media })
+        self.apply_doc_owned(path, DocCommand::AddMedia { media }, owner)
     }
 
     /// [`Request::TemplateInstantiate`].
@@ -2101,6 +2267,11 @@ fn view_of(session: &Session, created: Option<AnyId>) -> EditorView {
     }
 }
 
+/// Builds the API's view shape from a window-owned session after a live edit.
+pub fn view_for_session(session: &Session) -> EditorView {
+    view_of(session, None)
+}
+
 /// A document as the JSON its file is.
 fn document_json(document: &Document<Model>) -> serde_json::Value {
     serde_json::from_str(&concat_doc::file::write(document)).unwrap_or_default()
@@ -2349,6 +2520,76 @@ mod tests {
     use crate::wire::{MediaKind, NewMedia};
     use serde_json::json;
     use std::sync::Mutex;
+    use std::sync::atomic::Ordering;
+
+    struct AttachedWindow {
+        enabled: bool,
+        document_read: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl live::WindowLink for AttachedWindow {
+        fn enabled(&self) -> bool {
+            self.enabled
+        }
+
+        fn attached(&self, _connection: u64, _path: &str) -> bool {
+            true
+        }
+
+        fn open(&self, _connection: u64, _path: &str) -> Result<Option<EditorView>, ApiError> {
+            Ok(None)
+        }
+
+        fn document(&self, _connection: u64, _path: &str) -> Result<Document<Model>, ApiError> {
+            self.document_read.store(true, Ordering::SeqCst);
+            Ok(Document::default())
+        }
+
+        fn apply(
+            &self,
+            _connection: u64,
+            _path: &str,
+            _command: wire::Command,
+        ) -> Result<EditorView, ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn set_video(
+            &self,
+            _connection: u64,
+            _path: &str,
+            _video: VideoSettings,
+        ) -> Result<EditorView, ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn import(
+            &self,
+            _connection: u64,
+            _path: &str,
+            _media: dm::Media,
+        ) -> Result<EditorView, ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn undo(&self, _connection: u64, _path: &str) -> Result<EditorView, ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn redo(&self, _connection: u64, _path: &str) -> Result<EditorView, ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn save(&self, _connection: u64, _path: &str, _name: Option<&str>) -> Result<(), ApiError> {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn close(&self, _connection: u64, _path: &str) -> bool {
+            unreachable!("disabled live edits are refused before dispatch")
+        }
+
+        fn detach(&self, _connection: u64) {}
+    }
 
     /// The document of the open project at `path`.
     fn doc(api: &Api, path: &str) -> Document<Model> {
@@ -2883,6 +3124,48 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_can_only_undo_its_own_latest_edit() {
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Connection history");
+        ok(api.dispatch_from(
+            Some(11),
+            Request::EditApply {
+                path: path.clone(),
+                command: Box::new(Command::AddTrack { bottom: true }),
+            },
+        ));
+
+        let refused = err(api.dispatch_from(Some(12), Request::EditUndo { path: path.clone() }));
+        assert_eq!(refused.code, ErrorCode::Refused);
+        assert!(api.open_session(&path).expect("open").can_undo());
+
+        ok(api.dispatch_from(Some(11), Request::EditUndo { path: path.clone() }));
+        assert!(!api.open_session(&path).expect("open").can_undo());
+    }
+
+    #[test]
+    fn stopping_live_editing_refuses_an_attached_call_without_falling_back() {
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Stopped live edit");
+        api.set_window_link(Arc::new(AttachedWindow {
+            enabled: false,
+            document_read: Arc::default(),
+        }));
+
+        let refused = err(api.dispatch_from(
+            Some(11),
+            Request::EditApply {
+                path: path.clone(),
+                command: Box::new(Command::AddTrack { bottom: true }),
+            },
+        ));
+
+        assert_eq!(refused.code, ErrorCode::Refused);
+        assert_eq!(refused.message, "live editing is turned off");
+        assert!(!api.open_session(&path).expect("open").can_undo());
+    }
+
+    #[test]
     fn the_document_is_what_a_save_writes() {
         let (mut api, scratch, _) = api();
         let path = project(&mut api, &scratch, "Doc");
@@ -2900,6 +3183,25 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&saved).expect("JSON"),
             document
         );
+    }
+
+    #[test]
+    fn project_document_reads_the_attached_window_session() {
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Attached doc");
+        let document_read = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        api.set_window_link(Arc::new(AttachedWindow {
+            enabled: true,
+            document_read: Arc::clone(&document_read),
+        }));
+
+        let document = match ok(api.dispatch_from(Some(11), Request::ProjectDocument { path })) {
+            Reply::Document(document) => document,
+            _ => panic!("not a document"),
+        };
+
+        assert_eq!(document, document_json(&Document::default()));
+        assert!(document_read.load(Ordering::SeqCst));
     }
 
     #[test]
@@ -3192,7 +3494,7 @@ mod tests {
             refused.message
         );
         assert!(
-            refused.message.contains("concat --mcp window"),
+            refused.message.contains("turn on live editing in Settings > Automation"),
             "{}",
             refused.message
         );

@@ -193,7 +193,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "project_open",
             "Open a project",
-            "Opens a project folder so it can be read and edited. Opening one already open returns it as it stands, unsaved edits included. Through the Concat window's server, a project the window has open is lent: the window saves it, closes it and locks itself until `project_close`, then opens it again with your saved edits - so save and close it when you are done. On its own (headless), a project the window has open is refused. Returns the project summary.",
+            "Opens a project folder so it can be read and edited. Opening one already open returns it as it stands, unsaved edits included. Through the Concat window's server, a project already open in that window is available only when Settings > Automation > Live editing is on; it stays on screen while the agent works. The editing bar's Stop button turns live access off; the bar clears when every attached agent closes the project or disconnects. On its own (headless), a project the window has open is refused. Returns the project summary.",
             "project.open",
             Summary,
         )
@@ -209,7 +209,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "project_close",
             "Close a project",
-            "Closes an open project. With `save: true` it is saved first; otherwise unsaved edits are dropped. A project the Concat window lent goes back to the window, which opens it again from its folder.",
+            "Closes an open project. With `save: true` it is saved first; otherwise unsaved edits are dropped. Closing a live window project ends this connection's attachment; the project stays open in the window.",
             "project.close",
             Raw,
         )
@@ -257,21 +257,21 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "edit_apply",
             "Apply an edit",
-            "Applies one edit to an open project as one undoable step. `command` is tagged by `op` and uses the window's limits and refusals. Typed tools below cover common edits. `{\"op\": \"batch\", \"commands\": [...]}` applies commands atomically: all succeed or none do. `createdId` is the last id minted. Refusals leave the project unchanged. Returns the project summary.",
+            "Applies one edit to an open project as one undoable step. When live editing is enabled, edits appear in the open window and update its previews. `command` is tagged by `op` and uses the window's limits and refusals. Typed tools below cover common edits. `{\"op\": \"batch\", \"commands\": [...]}` applies commands atomically: all succeed or none do. `createdId` is the last id minted. Refusals leave the project unchanged. Returns the project summary.",
             "edit.apply",
             Summary,
         ),
         method(
             "edit_undo",
             "Undo",
-            "Steps an open project's history back one edit (a batch is one edit).",
+            "Steps an open project's history back one edit (a batch is one edit). A live agent can undo only its own latest edit, and only while no later user or agent edit is on top.",
             "edit.undo",
             Summary,
         ),
         method(
             "edit_redo",
             "Redo",
-            "Steps an open project's history forward one edit.",
+            "Steps an open project's history forward one edit. Live edits are shared in the window's history.",
             "edit.redo",
             Summary,
         ),

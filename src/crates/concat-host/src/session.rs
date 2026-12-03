@@ -104,6 +104,13 @@ pub struct Change {
     pub can_redo: bool,
 }
 
+/// Why a script connection could not undo the newest edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndoError {
+    /// The connection does not own the newest edit.
+    NotOwner,
+}
+
 /// A save captured on the thread that owns the session, to be written on
 /// any thread with [`write_save`]: the folder, the name for the manifest,
 /// the document as it stood, and its place in this process's write order.
@@ -144,6 +151,8 @@ pub struct Session {
     /// The generation of every gesture; [`Session::end_gesture`] moves it
     /// on.
     gesture: u64,
+    /// Connection that made the newest undo step, if it came from the API.
+    latest_script_owner: Option<u64>,
 }
 
 impl Session {
@@ -208,6 +217,7 @@ impl Session {
             upgraded,
             selection: Vec::new(),
             gesture: 0,
+            latest_script_owner: None,
         })
     }
 
@@ -306,7 +316,12 @@ impl Session {
     /// `changes: None`. A command the model's rules refuse leaves the
     /// document as it was and answers with why, in plain words.
     pub fn apply(&mut self, command: &Command) -> Result<Change, String> {
-        self.apply_within(None, command)
+        self.apply_within_from(None, command, None)
+    }
+
+    /// Applies a script command as its own undo step, tagged to its connection.
+    pub fn apply_from(&mut self, connection: u64, command: &Command) -> Result<Change, String> {
+        self.apply_within_from(None, command, Some(connection))
     }
 
     /// Applies one command as a move of `gesture`: while the name is the
@@ -317,6 +332,15 @@ impl Session {
         &mut self,
         gesture: Option<&str>,
         command: &Command,
+    ) -> Result<Change, String> {
+        self.apply_within_from(gesture, command, None)
+    }
+
+    fn apply_within_from(
+        &mut self,
+        gesture: Option<&str>,
+        command: &Command,
+        script_owner: Option<u64>,
     ) -> Result<Change, String> {
         let outcome = commands::run(self.history.current(), command, ORIGIN)
             .map_err(|error| error.to_string())?;
@@ -336,6 +360,7 @@ impl Session {
         self.history
             .record(commit, entry)
             .map_err(|error| error.to_string())?;
+        self.latest_script_owner = script_owner;
         self.selection = after;
         Ok(self.change(outcome.applied, Some(changes)))
     }
@@ -368,13 +393,30 @@ impl Session {
     /// undo.
     pub fn undo(&mut self) -> Option<Change> {
         let restored = self.history.undo()?;
+        self.latest_script_owner = None;
         Some(self.restored(restored))
+    }
+
+    /// Undoes only when this connection still owns the newest step.
+    pub fn undo_from(&mut self, connection: u64) -> Result<Option<Change>, UndoError> {
+        if self.latest_script_owner != Some(connection) {
+            return Err(UndoError::NotOwner);
+        }
+        Ok(self.undo())
+    }
+
+    /// Forgets a disconnected script's right to undo without changing history.
+    pub fn disconnect_script(&mut self, connection: u64) {
+        if self.latest_script_owner == Some(connection) {
+            self.latest_script_owner = None;
+        }
     }
 
     /// Steps the history forward one step. `None` when there is nothing to
     /// redo.
     pub fn redo(&mut self) -> Option<Change> {
         let restored = self.history.redo()?;
+        self.latest_script_owner = None;
         Some(self.restored(restored))
     }
 
@@ -718,6 +760,29 @@ mod tests {
         let redone = session.redo().expect("redoes");
         assert!(redone.can_undo && !redone.can_redo);
         assert!(session.undo().is_some() && session.undo().is_none());
+    }
+
+    #[test]
+    fn a_script_can_only_undo_its_latest_edit_before_a_user_edit() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut session = Session::open_info(&made(scratch.path())).expect("opens");
+
+        session
+            .apply_from(12, &Command::AddTrack { bottom: true })
+            .expect("script adds a lane");
+        assert!(session.undo_from(12).expect("owner may undo").is_some());
+
+        session
+            .apply_from(12, &Command::AddTrack { bottom: true })
+            .expect("script adds again");
+        session
+            .apply(&Command::AddTrack { bottom: false })
+            .expect("user adds a lane");
+        assert!(
+            session.undo_from(12).is_err(),
+            "script cannot undo user work"
+        );
+        assert!(session.can_undo(), "the refused undo leaves history intact");
     }
 
     #[test]

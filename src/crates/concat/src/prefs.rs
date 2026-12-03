@@ -447,6 +447,8 @@ pub struct Preferences {
     /// The Concat API on a socket while the window is open.
     #[serde(default)]
     pub server: ServerPrefs,
+    /// Lets scripts edit the project shown in the window; off unless opted in.
+    pub live_edit: bool,
     /// The look new titles start from and generated captions are set in,
     /// kept from a title by the Text panel's "Use for new titles"; its
     /// words are empty. None starts titles in the bundled face.
@@ -981,6 +983,12 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_editing_is_off_by_default() {
+        let untouched: Preferences = serde_json::from_str("{}").unwrap();
+        assert!(!untouched.live_edit);
+    }
 
     /// A settings file that says nothing about clicks in the lanes moves
     /// the playhead with them, as the timeline always has; the switch's Off

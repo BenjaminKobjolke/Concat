@@ -6,9 +6,9 @@
 //!
 //! Both take a [`Request`] and give back its result as JSON, so a tool
 //! cannot tell them apart and the meaning of every request stays the
-//! API's. A third backend - the window's own open project, once the
-//! window can be asked to edit it ("live mode", #337) - is one more
-//! implementation of [`Backend`], with nothing above it changing.
+//! API's. The window server routes enabled live-edit requests into the
+//! window's own open project; it does not lend or replace the window's
+//! session.
 //!
 //! - [`Window`]: a JSON-RPC connection to the server the Automation page
 //!   runs. Found through the listing the window writes

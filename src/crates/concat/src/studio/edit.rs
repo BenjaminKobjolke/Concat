@@ -429,6 +429,66 @@ impl Studio {
         self.apply_as(None, command, words)
     }
 
+    /// Applies a live script edit through the window's session and refreshes
+    /// the same caches and playback state as a local edit.
+    pub(crate) fn apply_live(&mut self, connection: u64, command: Command) -> Result<(), String> {
+        if !matches!(self.gesture, Gesture::None) {
+            self.pending_live_edits.push((connection, command));
+            return Ok(());
+        }
+        self.end_burst();
+        self.flush_commit();
+        self.last_commit = None;
+        self.echo = None;
+        let selection = self.selected_ids();
+        let before = colour_of_showing(&self.document);
+        let change = {
+            let session = self.session.as_mut().ok_or("no project is open")?;
+            session.set_selection(selection);
+            session.apply_from(connection, &command)?
+        };
+        self.refresh_document();
+        if let Some(selection) = &change.applied.selection {
+            self.selection = selection.iter().map(ItemId::to_string).collect();
+        }
+        let after = colour_of_showing(&self.document);
+        self.after_change();
+        self.tell_of_hdr(&before, &after);
+        Ok(())
+    }
+
+    /// Applies script edits that arrived while a pointer gesture was active.
+    pub(crate) fn apply_deferred_live_edits(&mut self) {
+        for (connection, command) in std::mem::take(&mut self.pending_live_edits) {
+            if let Err(error) = self.apply_live(connection, command) {
+                self.notify(&error, true);
+            }
+        }
+    }
+
+    /// Undoes a live edit only while the same connection still owns the
+    /// newest step in the window's session.
+    pub(crate) fn undo_live(&mut self, connection: u64) -> Result<(), String> {
+        self.flush_commit();
+        self.echo = None;
+        let selection = self.selected_ids();
+        let change = {
+            let session = self.session.as_mut().ok_or("no project is open")?;
+            session.set_selection(selection);
+            session
+                .undo_from(connection)
+                .map_err(|_| "a newer edit is on top of this script's change")?
+        };
+        if let Some(change) = change {
+            self.refresh_document();
+            if let Some(selection) = &change.applied.selection {
+                self.selection = selection.iter().map(ItemId::to_string).collect();
+            }
+            self.after_change();
+        }
+        Ok(())
+    }
+
     /// [`Studio::apply`] as one move of an inspector gesture: the same
     /// bookkeeping, but the session folds it into the gesture's undo step
     /// and the coalescing window stays open for the next move.
