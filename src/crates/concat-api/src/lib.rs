@@ -3494,7 +3494,9 @@ mod tests {
             refused.message
         );
         assert!(
-            refused.message.contains("turn on live editing in Settings > Automation"),
+            refused
+                .message
+                .contains("turn on live editing in Settings > Automation"),
             "{}",
             refused.message
         );
