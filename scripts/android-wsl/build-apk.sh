@@ -23,8 +23,7 @@ command -v cargo-ndk >/dev/null || cargo install cargo-ndk
 # A copy out of the NDK, so it runs every build rather than once in setup.sh.
 scripts/android-libs.sh aarch64-linux-android
 cd ../android-native
-# shortcut: rustc 1.93.1 ICEs rendering missing_docs and dead_code warnings; silence them. Drop after upgrading to a compiler without the ICE.
-export CARGO_ENCODED_RUSTFLAGS=$'-C\x1flink-arg=-Wl,-z,max-page-size=16384\x1f-C\x1flink-arg=-Wl,--build-id=sha1\x1f-A\x1fmissing_docs\x1f-A\x1fdead_code'
+export CARGO_ENCODED_RUSTFLAGS=$'-C\x1flink-arg=-Wl,-z,max-page-size=16384\x1f-C\x1flink-arg=-Wl,--build-id=sha1'
 ./build-rust.sh release aarch64-linux-android
 ./gradlew --no-daemon assembleRelease -Pabis=arm64-v8a
 
