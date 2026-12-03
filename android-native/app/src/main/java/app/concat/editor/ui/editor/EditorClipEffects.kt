@@ -108,25 +108,6 @@ fun EditorViewModel.resetTransform() {
      * where the playhead is, or those keys taken off when it already sits
      * on one.
      */
-fun EditorViewModel.toggleKeyframe() {
-        val clip = selectedClip() ?: return
-        if (clip.duration <= 0) return
-        val at = ((_ui.value.position - clip.start) / clip.duration).coerceIn(0.0, 1.0)
-        val tolerance = 0.5 / ((_ui.value.view?.fps ?: 30.0) * clip.duration)
-        val properties = listOf(
-            "scale" to clip.scale, "offsetX" to clip.offsetX, "offsetY" to clip.offsetY,
-            "rotation" to clip.rotation, "opacity" to clip.opacity,
-        )
-        if (clip.keyedAt(at, tolerance)) {
-            val commands = clip.keys.flatMap { (property, ats) ->
-                ats.filter { kotlin.math.abs(it - at) <= tolerance }.map { Commands.clearClipKey(clip.id, property, it) }
-            }
-            change("Keyframe") { apply(Commands.batch(commands)) }
-        } else {
-            change("Keyframe") { apply(Commands.batch(properties.map { (name, value) -> Commands.setClipKey(clip.id, name, at, value) })) }
-        }
-    }
-
 /** The frame's shape: `project.setVideo`, the rate kept. */
 fun EditorViewModel.setAspect(width: Int, height: Int) {
         val view = _ui.value.view ?: return
@@ -146,15 +127,6 @@ fun EditorViewModel.rename(name: String) {
             api.rename(path, clean)
             api.get(path)
         }
-    }
-
-/** The clip under the playhead on [trackId], selected: the Edit tool. */
-fun EditorViewModel.selectAtPlayhead(trackId: String?) {
-        val view = _ui.value.view ?: return
-        val at = _ui.value.position
-        val clip = view.clips.firstOrNull { (trackId == null || it.trackId == trackId) && at >= it.start && at < it.end }
-            ?: view.clips.filter { trackId == null || it.trackId == trackId }.minByOrNull { kotlin.math.abs(it.start - at) }
-        select(clip?.id)
     }
 
 /** A new title at the playhead, or the selected one restyled when [clipId] names it. */

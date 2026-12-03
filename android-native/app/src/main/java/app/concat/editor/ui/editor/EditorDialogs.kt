@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -105,6 +106,7 @@ import app.concat.editor.ui.theme.Radii
 import app.concat.editor.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import app.concat.editor.ui.components.IconAppearance
+import app.concat.editor.R
 
 /** Which row of tools shows when nothing is selected. */
 @Composable
@@ -131,9 +133,9 @@ internal fun InlineTextEditor(clip: Clip, frameWidth: Dp, frameHeight: Dp, onDon
         )
         Box(
             Modifier.align(Alignment.TopEnd).padding(Spacing.sm).size(34.dp).clip(CircleShape).background(ConcatColors.accent)
-                .clickable(onClickLabel = "Done") { onDone(content) },
+                .clickable(onClickLabel = stringResource(R.string.phoneCommon_done)) { onDone(content) },
             contentAlignment = Alignment.Center,
-        ) { ConcatIcon(ConcatIcons.Check, appearance = IconAppearance(tint = ConcatColors.onAccent, size = 20.dp, label = "Done")) }
+        ) { ConcatIcon(ConcatIcons.Check, appearance = IconAppearance(tint = ConcatColors.onAccent, size = 20.dp, label = stringResource(R.string.phoneCommon_done))) }
     }
 }
 
@@ -143,10 +145,10 @@ internal fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (Str
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ConcatColors.launchRaised,
-        title = { Text("Rename project", style = ConcatType.title) },
+        title = { Text(stringResource(R.string.phoneProjects_renameProject), style = ConcatType.title) },
         text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.phoneCommon_rename)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -157,7 +159,7 @@ internal fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (Str
 @Composable
 internal fun SlowerPreviewNote(modifier: Modifier) {
     Text(
-        "Preview runs in a slower mode on this phone. Exports are not affected.",
+        stringResource(R.string.phoneEditor_slowerPreview),
         modifier = modifier
             .padding(6.dp)
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))

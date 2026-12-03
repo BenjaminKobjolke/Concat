@@ -2,23 +2,18 @@
 
 package app.concat.editor.ui.editor
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +27,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import app.concat.editor.R
 import app.concat.editor.api.Clip
 import app.concat.editor.api.ClipKind
 import app.concat.editor.api.ProjectView
 import app.concat.editor.ui.components.AccentButton
 import app.concat.editor.ui.components.ConcatIcon
 import app.concat.editor.ui.components.IconAction
-import app.concat.editor.ui.components.ToolButton
-import app.concat.editor.ui.components.ToolButtonOptions
 import app.concat.editor.ui.icons.ConcatIcons
 import app.concat.editor.ui.shortTimecode
 import app.concat.editor.ui.theme.ConcatColors
@@ -82,14 +77,14 @@ internal fun TopBar(context: TopBarContext) {
         Modifier.fillMaxWidth().height(Dimens.topBar).padding(horizontal = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconAction(ConcatIcons.Close, "Save and close", context.actions.onClose)
-        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Rename", onClick = context.actions.onRename), contentAlignment = Alignment.Center) {
+        IconAction(ConcatIcons.Close, stringResource(R.string.phoneEditor_saveAndClose), context.actions.onClose)
+        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = stringResource(R.string.phoneCommon_rename), onClick = context.actions.onRename), contentAlignment = Alignment.Center) {
             Text(context.content.name, style = ConcatType.heading, color = ConcatColors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Spacing.sm))
         }
         if (context.content.resolution.isNotEmpty()) {
             Box(
                 Modifier.height(28.dp).clip(RoundedCornerShape(Radii.sm)).border(1.dp, ConcatColors.lineStrong, RoundedCornerShape(Radii.sm))
-                    .clickable(onClickLabel = "Export settings", onClick = context.actions.onExport).padding(horizontal = 8.dp),
+                    .clickable(onClickLabel = stringResource(R.string.phoneEditor_exportSettings), onClick = context.actions.onExport).padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,7 +94,7 @@ internal fun TopBar(context: TopBarContext) {
             }
         }
         Spacer(Modifier.width(Spacing.sm))
-        AccentButton("Export", context.actions.onExport, options = AccentButtonOptions(enabled = context.content.canExport, height = 32.dp, modifier = Modifier.padding(end = Spacing.xs)))
+        AccentButton(stringResource(R.string.common_export), context.actions.onExport, options = AccentButtonOptions(enabled = context.content.canExport, height = 32.dp, modifier = Modifier.padding(end = Spacing.xs)))
     }
 }
 
@@ -127,44 +122,14 @@ internal fun Transport(context: EditorTransportContext, keyframe: Boolean?) {
             style = ConcatType.timecode,
             modifier = Modifier.weight(1f),
         )
-        IconAction(if (ui.playing) ConcatIcons.Pause else ConcatIcons.Play, if (ui.playing) "Pause" else "Play", model::togglePlay, options = IconActionOptions(enabled = duration > 0, size = 24.dp, box = 44.dp))
+        IconAction(if (ui.playing) ConcatIcons.Pause else ConcatIcons.Play, stringResource(if (ui.playing) R.string.previewPane_pause else R.string.previewPane_play), model::togglePlay, options = IconActionOptions(enabled = duration > 0, size = 24.dp, box = 44.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (keyframe != null) {
-                IconAction(if (keyframe) ConcatIcons.KeyframeFilled else ConcatIcons.Keyframe, "Keyframe", model::toggleKeyframe, options = IconActionOptions(tint = if (keyframe) ConcatColors.accent else ConcatColors.fg, size = 18.dp, box = 36.dp))
+                IconAction(if (keyframe) ConcatIcons.KeyframeFilled else ConcatIcons.Keyframe, stringResource(R.string.phoneEditor_keyframe), model::toggleKeyframe, options = IconActionOptions(tint = if (keyframe) ConcatColors.accent else ConcatColors.fg, size = 18.dp, box = 36.dp))
             }
-            IconAction(ConcatIcons.Undo, "Undo", model::undo, options = IconActionOptions(enabled = canUndo, size = 20.dp, box = 36.dp))
-            IconAction(ConcatIcons.Redo, "Redo", model::redo, options = IconActionOptions(enabled = canRedo, size = 20.dp, box = 36.dp))
-            IconAction(ConcatIcons.Maximize, if (fullscreen) "Leave full screen" else "Full screen", context.onFullscreen, options = IconActionOptions(size = 18.dp, box = 36.dp, tint = if (fullscreen) ConcatColors.accent else ConcatColors.fg))
-        }
-    }
-}
-
-@Composable
-internal fun Toolbar(tools: List<Tool>, key: String) {
-    Box(Modifier.fillMaxWidth().height(Dimens.toolbar).background(ConcatColors.launchPanel)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ConcatColors.line))
-        // Keyed by what is selected, not by the tools' states, so a tool
-        // lighting up does not swap the row (and lose its scroll).
-        Crossfade(targetState = key, animationSpec = Motion.tweenShort(), label = "toolbar") { _ ->
-            val shown = tools
-            Row(
-                Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.xs, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for ((i, tool) in shown.withIndex()) {
-                    if (i == 0 && tool.label.isEmpty()) {
-                        // The way back: a narrow chevron and a rule after it.
-                        Box(
-                            Modifier.width(44.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.md)).clickable(onClickLabel = "Back", onClick = tool.onClick),
-                            contentAlignment = Alignment.Center,
-                        ) { ConcatIcon(tool.icon, appearance = IconAppearance(size = 22.dp, label = "Back")) }
-                        Box(Modifier.width(1.dp).height(32.dp).background(ConcatColors.lineStrong))
-                        Spacer(Modifier.width(Spacing.xs))
-                    } else {
-                        ToolButton(tool.icon, tool.label, tool.onClick, options = ToolButtonOptions(active = tool.active, enabled = tool.enabled))
-                    }
-                }
-            }
+            IconAction(ConcatIcons.Undo, stringResource(R.string.studio_undo), model::undo, options = IconActionOptions(enabled = canUndo, size = 20.dp, box = 36.dp))
+            IconAction(ConcatIcons.Redo, stringResource(R.string.studio_redo), model::redo, options = IconActionOptions(enabled = canRedo, size = 20.dp, box = 36.dp))
+            IconAction(ConcatIcons.Maximize, stringResource(if (fullscreen) R.string.phoneEditor_leaveFullScreen else R.string.phoneEditor_fullScreen), context.onFullscreen, options = IconActionOptions(size = 18.dp, box = 36.dp, tint = if (fullscreen) ConcatColors.accent else ConcatColors.fg))
         }
     }
 }
@@ -184,6 +149,161 @@ internal class ToolActions(
     val split: () -> Unit,
     val catalogue: (Shelf, Boolean) -> Unit,
     val model: EditorViewModel,
+    /** The current project view, used to identify template slot clips. */
+    val view: ProjectView? = null,
 )
 
-/** A title's words edited where they sit: the keyboard up, the words over a dimmed frame. */
+@Composable
+internal fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: Panel?, actions: ToolActions): List<Tool> {
+    if (selected == null) return menuTools(menu, panel, actions)
+    return selectedTools(selected, mainTrackId, panel, actions)
+}
+
+@Composable
+private fun menuTools(menu: Menu, panel: Panel?, actions: ToolActions): List<Tool> = when (menu) {
+    Menu.Root -> rootTools(panel, actions)
+    Menu.Audio -> audioTools(panel, actions)
+    Menu.Text -> textTools(panel, actions)
+}
+
+@Composable
+private fun rootTools(panel: Panel?, actions: ToolActions): List<Tool> {
+    val open: (Panel) -> () -> Unit = { which -> { actions.openPanel(which) } }
+    return listOf(
+        Tool(ConcatIcons.Razor, stringResource(R.string.titleBar_edit), onClick = actions.selectMain),
+        Tool(ConcatIcons.Music, stringResource(R.string.common_audio)) { actions.setMenu(Menu.Audio) },
+        Tool(ConcatIcons.TextMark, stringResource(R.string.common_text)) { actions.setMenu(Menu.Text) },
+        Tool(ConcatIcons.Sticker, stringResource(R.string.mediaPane_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
+        Tool(ConcatIcons.Image, stringResource(R.string.phoneEditor_overlay), onClick = actions.addOverlay),
+        Tool(ConcatIcons.Sparkle, stringResource(R.string.common_effects), active = panel == Panel.Effects) {
+            actions.selectMain()
+            actions.openPanel(Panel.Effects)
+        },
+        Tool(ConcatIcons.Filter, stringResource(R.string.mediaPane_filters), active = panel == Panel.Filters) {
+            actions.selectMain()
+            actions.openPanel(Panel.Filters)
+        },
+        Tool(ConcatIcons.Rows, stringResource(R.string.captions_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+        Tool(ConcatIcons.Transition, stringResource(R.string.mediaPane_transitions), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
+        Tool(ConcatIcons.Fit, stringResource(R.string.phoneEditor_aspect), active = panel == Panel.Aspect, onClick = open(Panel.Aspect)),
+        Tool(ConcatIcons.Slot, stringResource(R.string.clipInspector_background), active = panel == Panel.Background, onClick = open(Panel.Background)),
+        Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) { actions.selectMain(); actions.catalogue(Shelf.Effects, true) },
+        Tool(ConcatIcons.Import, stringResource(R.string.common_media), onClick = actions.addMedia),
+    )
+}
+
+@Composable
+private fun audioTools(panel: Panel?, actions: ToolActions): List<Tool> {
+    val open: (Panel) -> () -> Unit = { which -> { actions.openPanel(which) } }
+    return listOf(
+        Tool(ConcatIcons.ChevronLeft, "") { actions.setMenu(Menu.Root) },
+        Tool(ConcatIcons.Import, stringResource(R.string.sounds_sounds), onClick = actions.addAudio),
+        Tool(ConcatIcons.Mic, stringResource(R.string.voiceover_title), active = panel == Panel.Voiceover, onClick = open(Panel.Voiceover)),
+        Tool(ConcatIcons.Waveform, stringResource(R.string.speech_textToSpeech), active = panel == Panel.Speech, onClick = open(Panel.Speech)),
+        Tool(ConcatIcons.Rows, stringResource(R.string.captions_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+    )
+}
+
+@Composable
+private fun textTools(panel: Panel?, actions: ToolActions): List<Tool> {
+    val open: (Panel) -> () -> Unit = { which -> { actions.openPanel(which) } }
+    return listOf(
+        Tool(ConcatIcons.ChevronLeft, "") { actions.setMenu(Menu.Root) },
+        Tool(ConcatIcons.Plus, stringResource(R.string.phonePanels_addText), active = panel == Panel.TextNew, onClick = open(Panel.TextNew)),
+        Tool(ConcatIcons.Rows, stringResource(R.string.mediaPane_autoCaptions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+        Tool(ConcatIcons.Waveform, stringResource(R.string.speech_textToSpeech), active = panel == Panel.Speech, onClick = open(Panel.Speech)),
+    )
+}
+
+@Composable
+private fun selectedTools(selected: Clip, mainTrackId: String?, panel: Panel?, actions: ToolActions): List<Tool> {
+    val open = actions::openPanel
+    if (selected.kind == ClipKind.Transition) return transitionTools(panel, actions)
+    val selection = ToolSelection(selected, Menu.Root, mainTrackId, panel)
+    return buildList {
+        add(Tool(ConcatIcons.ChevronLeft, "", onClick = actions.deselect))
+        addAll(baseClipTools(selection, actions, open))
+        addAll(visualClipTools(selection, actions, open))
+        addAll(mediaClipTools(selected, actions))
+        addAll(supplementalClipTools(selection, open))
+    }
+}
+
+@Composable
+private fun transitionTools(panel: Panel?, actions: ToolActions): List<Tool> {
+    val open: (Panel) -> () -> Unit = { which -> { actions.openPanel(which) } }
+    val model = actions.model
+    return listOf(
+        Tool(ConcatIcons.ChevronLeft, "", onClick = actions.deselect),
+        Tool(ConcatIcons.Transition, stringResource(R.string.phoneEditor_change), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
+        Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) { actions.catalogue(Shelf.Transitions, true) },
+        Tool(ConcatIcons.Copy, stringResource(R.string.studio_duplicate), onClick = model::duplicate),
+        Tool(ConcatIcons.Trash, stringResource(R.string.common_delete), onClick = model::delete),
+    )
+}
+
+@Composable
+private fun baseClipTools(selection: ToolSelection, actions: ToolActions, open: (Panel) -> Unit): List<Tool> = buildList {
+    val selected = requireNotNull(selection.selected)
+    val panel = selection.panel
+    val model = actions.model
+    if (selected.kind == ClipKind.Text) add(Tool(ConcatIcons.TextMark, stringResource(R.string.titleBar_edit), active = panel == Panel.TextEdit, onClick = { open(Panel.TextEdit) }))
+    add(Tool(ConcatIcons.Split, stringResource(R.string.phoneEditor_split), onClick = actions.split))
+    if (selected.kind != ClipKind.Text) add(Tool(ConcatIcons.SpeedConstant, stringResource(R.string.common_speed), active = panel == Panel.Speed, onClick = { open(Panel.Speed) }))
+    if (selected.kind.hasSound) {
+        add(Tool(ConcatIcons.Volume, stringResource(R.string.phoneCommon_volume), active = panel == Panel.Volume, onClick = { open(Panel.Volume) }))
+        add(Tool(ConcatIcons.Curves, stringResource(R.string.motion_fade), active = panel == Panel.Fade, onClick = { open(Panel.Fade) }))
+    }
+    add(Tool(ConcatIcons.Trash, stringResource(R.string.common_delete), onClick = model::delete))
+    add(Tool(ConcatIcons.Copy, stringResource(R.string.studio_duplicate), onClick = model::duplicate))
+    add(Tool(ConcatIcons.Sparkle, stringResource(R.string.common_effects), active = panel == Panel.Effects, onClick = { open(Panel.Effects) }))
+    if (selected.kind != ClipKind.Audio) add(Tool(ConcatIcons.Filter, stringResource(R.string.mediaPane_filters), active = panel == Panel.Filters, onClick = { open(Panel.Filters) }))
+    add(Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) { actions.catalogue(Shelf.Effects, true) })
+    if (selected.kind != ClipKind.Audio) add(Tool(ConcatIcons.Eye, stringResource(R.string.common_opacity), active = panel == Panel.Opacity, onClick = { open(Panel.Opacity) }))
+}
+
+@Composable
+private fun visualClipTools(selection: ToolSelection, actions: ToolActions, open: (Panel) -> Unit): List<Tool> = buildList {
+    val selected = requireNotNull(selection.selected)
+    val mainTrackId = selection.mainTrackId
+    val panel = selection.panel
+    val model = actions.model
+    val picture = selected.kind == ClipKind.Video || selected.kind == ClipKind.Image
+    if (picture) add(Tool(ConcatIcons.FlipH, stringResource(R.string.motion_flip), active = selected.flipH, onClick = model::flip))
+    if (selected.placeable) add(Tool(ConcatIcons.Wand, stringResource(R.string.phoneClipLook_animation), active = panel == Panel.Animation, onClick = { open(Panel.Animation) }))
+    if (picture) add(Tool(ConcatIcons.Frame, stringResource(R.string.clipInspector_crop), active = panel == Panel.Crop, onClick = { open(Panel.Crop) }))
+    if (picture) add(Tool(ConcatIcons.MaskCircle, stringResource(R.string.mask_title), active = panel == Panel.Mask, onClick = { open(Panel.Mask) }))
+    if (picture) add(Tool(ConcatIcons.Pause, stringResource(R.string.timelinePane_freeze), onClick = model::freeze))
+}
+
+@Composable
+private fun mediaClipTools(selected: Clip, actions: ToolActions): List<Tool> = buildList {
+    val model = actions.model
+    val picture = selected.kind == ClipKind.Video || selected.kind == ClipKind.Image
+    val audio = selected.kind == ClipKind.Audio
+    if (selected.kind == ClipKind.Video || audio) {
+        val running = actions.reversing
+        add(
+            if (running?.first == selected.id) Tool(ConcatIcons.Reverse, stringResource(R.string.phoneEditor_reversing, (running.second * 100).toInt()), active = true, onClick = model::cancelReverse)
+            else Tool(ConcatIcons.Reverse, stringResource(R.string.common_reverse), enabled = running == null, onClick = model::reverse),
+        )
+    }
+    if (picture || audio) add(Tool(ConcatIcons.Import, stringResource(R.string.export_replace)) { actions.replace(audio) })
+    if (picture || audio) {
+        val slot = actions.view?.media?.firstOrNull { it.id == selected.mediaId }?.placeholder == true
+        add(Tool(ConcatIcons.Slot, stringResource(R.string.phoneTemplates_slot), active = slot, onClick = model::toggleSlot))
+    }
+    if (selected.kind == ClipKind.Video) add(Tool(if (selected.muted) ConcatIcons.VolumeOff else ConcatIcons.Volume, stringResource(if (selected.muted) R.string.phoneEditor_unmute else R.string.studio_mute), onClick = model::toggleMute))
+    val moved = selected.scale != 1.0 || selected.offsetX != 0.0 || selected.offsetY != 0.0 || selected.rotation != 0.0
+    if (selected.placeable) add(Tool(ConcatIcons.Reset, stringResource(R.string.phoneCommon_reset), enabled = moved, onClick = model::resetTransform))
+}
+
+@Composable
+private fun supplementalClipTools(selection: ToolSelection, open: (Panel) -> Unit): List<Tool> = buildList {
+    val selected = requireNotNull(selection.selected)
+    val mainTrackId = selection.mainTrackId
+    val panel = selection.panel
+    if (selected.kind.hasSound) add(Tool(ConcatIcons.Rows, stringResource(R.string.captions_captions), active = panel == Panel.Captions, onClick = { open(Panel.Captions) }))
+    val picture = selected.kind == ClipKind.Video || selected.kind == ClipKind.Image
+    if (picture && selected.trackId == mainTrackId) add(Tool(ConcatIcons.Transition, stringResource(R.string.clipInspector_transition), active = panel == Panel.Transitions, onClick = { open(Panel.Transitions) }))
+}

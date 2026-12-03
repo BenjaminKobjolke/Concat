@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.concat.editor.api.Clip
 import app.concat.editor.api.ProjectView
+import app.concat.editor.R
 
 internal data class EditorPanelContext(
     val view: ProjectView?,
@@ -30,31 +32,28 @@ internal data class EditorPanelContext(
 internal fun EditorPanelContent(panel: Panel?, room: Dp, context: EditorPanelContext) {
     val (view, selected, ui, model, catalogue, captions, speech, voiceover) = context
     val close = context.onClose
+    val localContext = LocalContext.current
     Box(Modifier.fillMaxWidth().heightIn(max = room)) {
         when (panel) {
             Panel.Speed -> selected?.let { SpeedPanel(it, model::setSpeed, close) }
             Panel.Volume -> selected?.let { VolumePanel(it, model::setVolume, model::toggleMute, close) }
             Panel.Opacity -> selected?.let { OpacityPanel(it, model::setOpacity, close) }
             Panel.Fade -> selected?.let { FadePanel(it, model::setFades, close) }
-            Panel.Crop -> selected?.let { CropPanel(it, { patch -> model.setLook("Crop", patch) }, close) }
-            Panel.Mask -> selected?.let { MaskPanel(it, { patch -> model.setLook("Mask", patch) }, close) }
-            Panel.Animation -> selected?.let { AnimationPanel(it, { patch -> model.setLook("Animation", patch) }, close) }
-            Panel.TextNew -> TextPanel(
-                TextPanelOptions(null, { c, s, col, wt -> model.saveText(null, c, s, col, wt) }, close),
-            )
+            Panel.Crop -> selected?.let { CropPanel(it, { patch -> model.setLook(R.string.clipInspector_crop, patch) }, close) }
+            Panel.Mask -> selected?.let { MaskPanel(it, { patch -> model.setLook(R.string.mask_title, patch) }, close) }
+            Panel.Animation -> selected?.let { AnimationPanel(it, { patch -> model.setLook(R.string.phoneClipLook_animation, patch) }, close) }
+            Panel.TextNew -> TextPanel(null, { c, s, col, wt -> model.saveText(null, c, s, col, wt) }, close)
             Panel.TextEdit -> selected?.let { clip ->
                 TextPanel(
-                    TextPanelOptions(
-                        clip,
-                        { c, s, col, wt -> model.saveText(clip.id, c, s, col, wt) },
-                        close,
-                        caption = view?.tracks?.firstOrNull { it.id == clip.trackId }?.captions != null,
-                    ),
+                    clip,
+                    { c, s, col, wt -> model.saveText(clip.id, c, s, col, wt) },
+                    close,
+                    caption = view?.tracks?.firstOrNull { it.id == clip.trackId }?.captions != null,
                 )
             }
-            Panel.Effects -> PackagePanel(Shelf.Effects, catalogue, model, PackagePanelActions({ context.onCatalogue(Shelf.Effects, false) }, close))
-            Panel.Filters -> PackagePanel(Shelf.Filters, catalogue, model, PackagePanelActions({ context.onCatalogue(Shelf.Filters, false) }, close))
-            Panel.Transitions -> PackagePanel(Shelf.Transitions, catalogue, model, PackagePanelActions({ context.onCatalogue(Shelf.Transitions, false) }, close))
+            Panel.Effects -> PackagePanel(Shelf.Effects, catalogue, model, { context.onCatalogue(Shelf.Effects, false) }, close)
+            Panel.Filters -> PackagePanel(Shelf.Filters, catalogue, model, { context.onCatalogue(Shelf.Filters, false) }, close)
+            Panel.Transitions -> PackagePanel(Shelf.Transitions, catalogue, model, { context.onCatalogue(Shelf.Transitions, false) }, close)
             Panel.Aspect -> view?.let { v -> AspectPanel(v, { model.setAspect(it.width, it.height) }, close) }
             Panel.Background -> BackgroundPanel(model::setBackground, close)
             Panel.Cover -> CoverPanel(
@@ -67,7 +66,7 @@ internal fun EditorPanelContent(panel: Panel?, room: Dp, context: EditorPanelCon
                     onClose = close,
                 ),
             )
-            Panel.Stickers -> StickersPanel(ui.stickers, { card -> model.addSticker(card, stickerName(card)) }, close)
+            Panel.Stickers -> StickersPanel(ui.stickers, { card -> model.addSticker(card, stickerName(localContext, card)) }, close)
             Panel.Captions -> CaptionsSheet(captions, model, preferClip = selected?.id, onDismiss = close)
             Panel.Speech -> SpeechSheet(speech, model, onDismiss = close)
             Panel.Voiceover -> VoiceoverSheet(voiceover, model, onDismiss = close)

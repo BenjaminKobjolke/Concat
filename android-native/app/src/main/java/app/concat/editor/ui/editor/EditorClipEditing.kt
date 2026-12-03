@@ -63,18 +63,6 @@ fun EditorViewModel.trim(clipId: String, edge: String, delta: Double) {
         change("Trim") { apply(Commands.trimClip(clipId, edge, delta, ripple = false)) }
     }
 
-/** A sound file (read aloud, recorded) into the bin and onto the timeline at [at]. */
-fun EditorViewModel.placeSound(file: String, at: Double, label: String) {
-        change(label) {
-            val after = api.import(path, file)
-            val id = after.createdId ?: after.media.firstOrNull { it.path == file || File(it.path).name == File(file).name }?.id
-                ?: return@change after
-            val view = apply(Commands.addClipsInSequence(listOf(id), at))
-            view.createdId?.let { created -> _ui.update { it.copy(selected = created) } }
-            view
-        }
-    }
-
     // -- effects, filters, transitions --
 
 /**
@@ -118,39 +106,12 @@ fun EditorViewModel.applyPackage(kind: String, packageId: String, name: String) 
         change(name) { apply(Commands.setChain(clip.id, field, chain + AppliedEffect.fresh(packageId))) }
     }
 
-/**
-     * One link of a chain changed as a slider moves: the newest whole chain
-     * wins, so a drag sends only what the engine can keep up with.
-     */
-fun EditorViewModel.setLink(clipId: String, field: String, index: Int, link: JSONObject) {
-        val clip = _ui.value.view?.clip(clipId) ?: return
-        // A transition's package and knobs are the clip itself, not a chain an edit replaces.
-        if (clip.kind == ClipKind.Transition) return
-        val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }.toMutableList()
-        if (index !in chain.indices) return
-        chain[index] = link
-        liveChains.trySend(Triple(clipId, field, chain))
-    }
-
 fun EditorViewModel.removeLink(clipId: String, field: String, index: Int) {
         val clip = _ui.value.view?.clip(clipId) ?: return
         val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }.toMutableList()
         if (index !in chain.indices) return
         chain.removeAt(index)
         change("Remove") { apply(Commands.setChain(clipId, field, chain)) }
-    }
-
-/** Several links off one clip at once, (field, index) each: one undo step. */
-fun EditorViewModel.removeLinks(clipId: String, links: List<Pair<String, Int>>) {
-        val clip = _ui.value.view?.clip(clipId) ?: return
-        if (links.isEmpty()) return
-        val commands = listOf("videoEffects", "filters").mapNotNull { field ->
-            val gone = links.filter { it.first == field }.map { it.second }.toSet()
-            if (gone.isEmpty()) return@mapNotNull null
-            val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }
-            Commands.setChain(clipId, field, chain.filterIndexed { i, _ -> i !in gone })
-        }
-        change("Remove") { apply(if (commands.size == 1) commands[0] else Commands.batch(commands)) }
     }
 
 fun EditorViewModel.undo() = change("Undo") { api.undo(path) }

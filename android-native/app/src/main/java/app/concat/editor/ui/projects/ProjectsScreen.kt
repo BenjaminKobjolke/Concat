@@ -3,10 +3,8 @@
 
 package app.concat.editor.ui.projects
 
-import android.app.Application
 import app.concat.editor.R
 import androidx.compose.ui.res.stringResource
-import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -53,21 +51,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.concat.editor.api.ProjectInfo
-import app.concat.editor.concat
 import app.concat.editor.ui.components.ChoiceChip
 import app.concat.editor.ui.components.ConcatIcon
 import app.concat.editor.ui.components.IconAction
@@ -78,175 +71,9 @@ import app.concat.editor.ui.theme.ConcatColors
 import app.concat.editor.ui.theme.ConcatType
 import app.concat.editor.ui.theme.Radii
 import app.concat.editor.ui.theme.Spacing
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-
-/** One project's card: its recents entry, its frame and its length when the editor left them. */
-data class ProjectCard(val info: ProjectInfo, val thumbnail: ImageBitmap?, val duration: Double?)
-
-data class ProjectsUi(
-    val projects: List<ProjectCard> = emptyList(),
-    val loading: Boolean = true,
-    val message: String? = null,
-    val fake: Boolean = false,
-)
-
-/** The aspect choices for a new project, as frame sizes. */
-enum class Aspect(val label: String, val width: Int, val height: Int) {
-    Portrait("9:16", 1080, 1920),
-    Landscape("16:9", 1920, 1080),
-    Square("1:1", 1080, 1080),
-}
-
-private const val THUMBNAIL = ".concat-thumb.png"
-private const val CARD = ".concat-card.json"
-
-class ProjectsViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application.concat
-    private val _ui = MutableStateFlow(ProjectsUi())
-    val ui: StateFlow<ProjectsUi> = _ui
-
-    fun reload() {
-        viewModelScope.launch {
-            try {
-                val list = app.api.listProjects()
-                val cards = withContext(Dispatchers.IO) {
-                    list.filter { File(it.path).isDirectory }.map { info -> card(info) }
-                }
-                _ui.update { it.copy(projects = cards, loading = false, fake = app.api.engine.isFake) }
-            } catch (error: Exception) {
-                _ui.update { it.copy(loading = false, message = error.message) }
-            }
-        }
-    }
-
-    /** The frame the editor left in the folder; the in-memory engine paints one on asking. */
-    private suspend fun card(info: ProjectInfo): ProjectCard {
-        val folder = File(info.path)
-        val thumb = File(folder, THUMBNAIL)
-        if (!thumb.exists() && app.api.engine.isFake) {
-            try {
-                app.api.previewFrameTo(info.path, 0.5, thumb.absolutePath, 270, (270.0 * info.height / info.width.coerceAtLeast(1)).toInt())
-            } catch (_: Exception) {
-            }
-        }
-        val image = if (thumb.exists()) {
-            try {
-                BitmapFactory.decodeFile(thumb.absolutePath)?.asImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
-        } else {
-            null
-        }
-        val duration = try {
-            File(folder, CARD).takeIf { it.exists() }?.let { JSONObject(it.readText()).optDouble("duration").takeIf { d -> !d.isNaN() && d > 0 } }
-        } catch (_: Exception) {
-            null
-        }
-        return ProjectCard(info, image, duration)
-    }
-
-    fun create(name: String, aspect: Aspect, onOpen: (String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val path = app.api.createProject(app.projectsDir.absolutePath, name.trim(), aspect.width, aspect.height, 30)
-                onOpen(path)
-            } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message) }
-            }
-        }
-    }
-
-    /** A new name: open, `project.save` with the name, close. */
-    fun rename(project: ProjectInfo, name: String) {
-        viewModelScope.launch {
-            try {
-                app.api.open(project.path)
-                app.api.rename(project.path, name.trim())
-                app.api.close(project.path, save = false)
-            } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message) }
-            }
-            reload()
-        }
-    }
-
-    /** The folder copied beside itself, then renamed as a project of its own. */
-    fun duplicate(project: ProjectInfo) {
-        viewModelScope.launch {
-            try {
-                val source = File(project.path)
-                val name = uniqueName(getApplication<Application>().getString(R.string.phoneProjects_copyName, project.name))
-                val target = File(source.parentFile, name.replace(Regex("[^A-Za-z0-9 _.-]"), "_"))
-                withContext(Dispatchers.IO) { source.copyRecursively(target, overwrite = false) }
-                app.api.open(target.absolutePath)
-                app.api.rename(target.absolutePath, name)
-                app.api.close(target.absolutePath, save = false)
-            } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message ?: getApplication<Application>().getString(R.string.phoneProjects_copyFailed)) }
-            }
-            reload()
-        }
-    }
-
-    /** The project packed into a template, as the window's Save as template does: open, `template.save`, close. */
-    fun saveTemplate(project: ProjectInfo) {
-        viewModelScope.launch {
-            val context = getApplication<Application>()
-            try {
-                app.api.open(project.path)
-                val saved = try {
-                    app.api.saveTemplate(project.path, project.name)
-                } finally {
-                    app.api.close(project.path, save = false)
-                }
-                _ui.update {
-                    it.copy(
-                        message = if (saved.slots.isEmpty()) context.getString(R.string.phoneTemplates_savedNoSlots, saved.name)
-                        else context.getString(R.string.studio_savedTemplate, saved.name),
-                    )
-                }
-            } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message) }
-            }
-        }
-    }
-
-    private fun uniqueName(base: String): String {
-        val taken = _ui.value.projects.map { it.info.name }.toSet()
-        if (base !in taken) return base
-        var n = 2
-        while ("$base $n" in taken) n++
-        return "$base $n"
-    }
-
-    fun delete(project: ProjectInfo) {
-        viewModelScope.launch {
-            try {
-                try {
-                    app.api.close(project.path, save = false)
-                } catch (_: Exception) {
-                }
-                withContext(Dispatchers.IO) { File(project.path).deleteRecursively() }
-            } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message) }
-            }
-            reload()
-        }
-    }
-
-    fun dismissMessage() = _ui.update { it.copy(message = null) }
-}
 
 /**
  * Home: a big New project card, quick actions, and the projects as a grid

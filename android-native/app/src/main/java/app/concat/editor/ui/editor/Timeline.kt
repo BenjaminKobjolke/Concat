@@ -3,39 +3,22 @@
 
 package app.concat.editor.ui.editor
 
-import androidx.compose.animation.core.Animatable
 import app.concat.editor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.VectorPainter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import app.concat.editor.api.ClipKind
-import app.concat.editor.api.ProjectView
-import app.concat.editor.media.MediaCache
-import app.concat.editor.ui.icons.ConcatIcons
 import app.concat.editor.ui.theme.ConcatColors
-import app.concat.editor.ui.theme.Motion
-import kotlinx.coroutines.Job
 
 /** Where a dragged clip lands: a lane that exists, or a new one above or below them all. */
 sealed interface LaneTarget {
@@ -69,31 +52,11 @@ internal const val MIN_LENGTH = 1.0 / 60
  * sit before it, a "+" after it, and a transition button on every cut.
  */
 @Composable
-fun Timeline(
-    view: ProjectView,
-    projectPath: String,
-    media: MediaCache,
-    position: Double,
-    selected: String?,
-    onScrub: (Double) -> Unit,
-    onSelect: (String?) -> Unit,
-    onMove: (clipId: String, start: Double, target: LaneTarget) -> Unit,
-    onTrim: (clipId: String, edge: String, delta: Double) -> Unit,
-    onAddMedia: () -> Unit,
-    onTransition: (nextClipId: String) -> Unit,
-    onMuteTrack: (trackId: String, muted: Boolean) -> Unit,
-    onCover: () -> Unit,
-    modifier: Modifier = Modifier,
-    cover: ImageBitmap? = null,
-) {
-    val pxPerSecond = remember { mutableFloatStateOf(0f) }
-    val drag = remember { mutableStateOf<DragPreview?>(null) }
-    val fling = remember { mutableStateOf<Job?>(null) }
-    /** Vertical scroll when the lanes overflow; null follows the main track. */
-    val scrollY = remember { mutableStateOf<Float?>(null) }
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val measurer = rememberTextMeasurer()
+fun Timeline(context: TimelineContext) {
+    val (view, projectPath, media, position, selected, onScrub, onSelect, onMove, onTrim,
+        onAddMedia, onTransition, onMuteTrack, onCover, modifier, cover) = context
+    val (pxPerSecond, drag, fling, scrollY, scope, haptics, measurer, selection, knob, glyphs) =
+        rememberTimelineDrawState(selected)
     val words = MainWords(
         cover = stringResource(R.string.phoneCover_title),
         muted = stringResource(R.string.phoneTimeline_muted),
@@ -111,30 +74,6 @@ fun Timeline(
     val transition by rememberUpdatedState(onTransition)
     val muteTrack by rememberUpdatedState(onMuteTrack)
     val openCover by rememberUpdatedState(onCover)
-
-    // The selection fades in; the playhead's knob springs while a finger is down.
-    val selection = remember { Animatable(1f) }
-    LaunchedEffect(selected) {
-        if (selected != null) {
-            selection.snapTo(0f)
-            selection.animateTo(1f, Motion.tweenShort())
-        }
-    }
-    val knob = remember { Animatable(0f) }
-
-    val glyphs = TimelineGlyphs(
-        text = rememberVectorPainter(ConcatIcons.TextMark),
-        music = rememberVectorPainter(ConcatIcons.Music),
-        image = rememberVectorPainter(ConcatIcons.Image),
-        film = rememberVectorPainter(ConcatIcons.Film),
-        transition = rememberVectorPainter(ConcatIcons.Transition),
-        sparkle = rememberVectorPainter(ConcatIcons.Sparkle),
-        plus = rememberVectorPainter(ConcatIcons.Plus),
-        volume = rememberVectorPainter(ConcatIcons.Volume),
-        volumeOff = rememberVectorPainter(ConcatIcons.VolumeOff),
-        filter = rememberVectorPainter(ConcatIcons.Filter),
-        shapes = rememberVectorPainter(ConcatIcons.Shapes),
-    )
 
     Canvas(
         modifier

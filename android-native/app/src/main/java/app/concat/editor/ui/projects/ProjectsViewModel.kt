@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.concat.editor.R
 import app.concat.editor.api.ProjectInfo
 import app.concat.editor.api.ProjectCreation
 import app.concat.editor.api.PreviewFrameRequest
@@ -131,14 +132,15 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val source = File(project.path)
-                val name = uniqueName("${project.name} copy")
+                val context = getApplication<Application>()
+                val name = uniqueName(context.getString(R.string.phoneProjects_copyName, project.name))
                 val target = File(source.parentFile, name.replace(Regex("[^A-Za-z0-9 _.-]"), "_"))
                 withContext(Dispatchers.IO) { source.copyRecursively(target, overwrite = false) }
                 app.api.open(target.absolutePath)
                 app.api.rename(target.absolutePath, name)
                 app.api.close(target.absolutePath, save = false)
             } catch (error: Exception) {
-                _ui.update { it.copy(message = error.message ?: "The copy did not work.") }
+                _ui.update { it.copy(message = error.message ?: getApplication<Application>().getString(R.string.phoneProjects_copyFailed)) }
             }
             reload()
         }
@@ -150,6 +152,29 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
         var n = 2
         while ("$base $n" in taken) n++
         return "$base $n"
+    }
+
+    /** Save the project as a template, closing it without changing its saved state. */
+    fun saveTemplate(project: ProjectInfo) {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            try {
+                app.api.open(project.path)
+                val saved = try {
+                    app.api.saveTemplate(project.path, project.name)
+                } finally {
+                    app.api.close(project.path, save = false)
+                }
+                _ui.update {
+                    it.copy(
+                        message = if (saved.slots.isEmpty()) context.getString(R.string.phoneTemplates_savedNoSlots, saved.name)
+                        else context.getString(R.string.studio_savedTemplate, saved.name),
+                    )
+                }
+            } catch (error: Exception) {
+                _ui.update { it.copy(message = error.message) }
+            }
+        }
     }
 
     fun delete(project: ProjectInfo) {
