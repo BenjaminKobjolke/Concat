@@ -51,9 +51,15 @@ internal fun EditorPanelContent(panel: Panel?, room: Dp, context: EditorPanelCon
                     caption = view?.tracks?.firstOrNull { it.id == clip.trackId }?.captions != null,
                 )
             }
-            Panel.Effects -> PackagePanel(Shelf.Effects, catalogue, model, { context.onCatalogue(Shelf.Effects, false) }, close)
-            Panel.Filters -> PackagePanel(Shelf.Filters, catalogue, model, { context.onCatalogue(Shelf.Filters, false) }, close)
-            Panel.Transitions -> PackagePanel(Shelf.Transitions, catalogue, model, { context.onCatalogue(Shelf.Transitions, false) }, close)
+            Panel.Effects -> PackagePanel(
+                PackagePanelContext(Shelf.Effects, catalogue, model, { context.onCatalogue(Shelf.Effects, false) }, close),
+            )
+            Panel.Filters -> PackagePanel(
+                PackagePanelContext(Shelf.Filters, catalogue, model, { context.onCatalogue(Shelf.Filters, false) }, close),
+            )
+            Panel.Transitions -> PackagePanel(
+                PackagePanelContext(Shelf.Transitions, catalogue, model, { context.onCatalogue(Shelf.Transitions, false) }, close),
+            )
             Panel.Aspect -> view?.let { v -> AspectPanel(v, { model.setAspect(it.width, it.height) }, close) }
             Panel.Background -> BackgroundPanel(model::setBackground, close)
             Panel.Cover -> CoverPanel(

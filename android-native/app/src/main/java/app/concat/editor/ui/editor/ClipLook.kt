@@ -227,16 +227,12 @@ fun AnimationPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Uni
     // An entrance and an exit share the clip; each may take up to half of it.
     val most = if (phase == Phase.Loop) 4f else (clip.duration / 2).coerceIn(0.1, 3.0).toFloat()
     ToolPanel(stringResource(R.string.phoneClipLook_animation), onClose = onClose, options = ToolPanelOptions(onConfirm = onClose)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            for (each in Phase.entries) {
-                ChoiceChip(stringResource(each.title) + if (kinds[each] != null) " •" else "", phase == each, onClick = {
-                    phase = each
-                    shown = kinds[each]
-                    length = seconds.getValue(each)
-                })
-            }
+        AnimationPhases(phase, kinds) { each ->
+            phase = each
+            shown = kinds[each]
+            length = seconds.getValue(each)
         }
-        PanelLabel(stringResource(if (phase == Phase.Loop) R.string.phoneClipLook_allAlong else if (phase == Phase.Enter) R.string.phoneClipLook_comesOn else R.string.phoneClipLook_goesOff))
+        PanelLabel(stringResource(phaseLabel(phase)))
         Chips(listOf<String?>(null) + if (phase == Phase.Loop) LOOPS else ENTRANCES, shown, { moveLabel(it) }) {
             shown = it
             send()
@@ -254,4 +250,23 @@ fun AnimationPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Uni
             )
         }
     }
+}
+
+@Composable
+private fun AnimationPhases(phase: Phase, kinds: Map<Phase, String?>, onChoose: (Phase) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        for (each in Phase.entries) {
+            ChoiceChip(
+                stringResource(each.title) + if (kinds[each] != null) " •" else "",
+                phase == each,
+                onClick = { onChoose(each) },
+            )
+        }
+    }
+}
+
+private fun phaseLabel(phase: Phase) = when (phase) {
+    Phase.Loop -> R.string.phoneClipLook_allAlong
+    Phase.Enter -> R.string.phoneClipLook_comesOn
+    Phase.Exit -> R.string.phoneClipLook_goesOff
 }

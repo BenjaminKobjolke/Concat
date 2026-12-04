@@ -85,85 +85,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import app.concat.editor.ui.components.IconAppearance
 
-internal data class ProjectDialogState(
-    val creating: String?,
-    val renaming: ProjectInfo?,
-    val deleting: ProjectInfo?,
-    val message: String?,
-)
-
-internal data class ProjectDialogActions(
-    val onOpen: (path: String, tool: String?) -> Unit,
-    val onCreateDismissed: () -> Unit,
-    val onRenameDismissed: () -> Unit,
-    val onDeleteDismissed: () -> Unit,
-)
-
-@Composable
-internal fun ProjectDialogHost(
-    state: ProjectDialogState,
-    model: ProjectsViewModel,
-    actions: ProjectDialogActions,
-) {
-    val onOpen = actions.onOpen
-    val onCreateDismissed = actions.onCreateDismissed
-    val onRenameDismissed = actions.onRenameDismissed
-    val onDeleteDismissed = actions.onDeleteDismissed
-    state.creating?.let { tool ->
-        NewProjectDialog(onDismiss = onCreateDismissed) { name, aspect ->
-            onCreateDismissed()
-            model.create(name, aspect) { path -> onOpen(path, tool.ifEmpty { null }) }
-        }
-    }
-    state.renaming?.let { project ->
-        NameDialog(NameDialogLabels("Rename project", "Rename"), project.name, onRenameDismissed) { name ->
-            model.rename(project, name)
-            onRenameDismissed()
-        }
-    }
-    state.deleting?.let { project ->
-        AlertDialog(
-            onDismissRequest = onDeleteDismissed,
-            containerColor = ConcatColors.launchRaised,
-            title = { Text("Delete \"${project.name}\"?", style = ConcatType.title) },
-            text = { Text("The project and its folder go for good. Media picked from the phone stays on the phone.", style = ConcatType.body, color = ConcatColors.fgMuted) },
-            confirmButton = { TextButton(onClick = { model.delete(project); onDeleteDismissed() }) { Text("Delete", color = ConcatColors.danger) } },
-            dismissButton = { TextButton(onClick = onDeleteDismissed) { Text("Cancel") } },
-        )
-    }
-    state.message?.let { message ->
-        AlertDialog(
-            onDismissRequest = model::dismissMessage,
-            containerColor = ConcatColors.launchRaised,
-            confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } },
-            text = { Text(message) },
-        )
-    }
-}
-
-@Composable
-fun NewProjectCard(onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(128.dp).clip(RoundedCornerShape(Radii.xl))
-            .background(Brush.linearGradient(listOf(Color(0xFF2A3A10), ConcatColors.launchRaised, ConcatColors.launchPanel)))
-            .border(1.dp, ConcatColors.line, RoundedCornerShape(Radii.xl))
-            .clickable(onClickLabel = "New project", onClick = onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(Modifier.padding(horizontal = Spacing.xl), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(ConcatColors.accent), contentAlignment = Alignment.Center) {
-                ConcatIcon(ConcatIcons.Plus, appearance = IconAppearance(tint = ConcatColors.onAccent, size = 28.dp))
-            }
-            Spacer(Modifier.width(Spacing.lg))
-            Column {
-                Text("New project", style = ConcatType.title.copy(fontSize = ConcatType.title.fontSize * 1.15f), color = ConcatColors.fg)
-                Spacer(Modifier.height(2.dp))
-                Text("Video, photos and sound, cut on the phone", style = ConcatType.label, color = ConcatColors.fgMuted)
-            }
-        }
-    }
-}
-
 data class QuickActionContent(val icon: ImageVector, val label: String, val note: String? = null, val enabled: Boolean = true)
 
 @Composable
@@ -192,7 +113,7 @@ fun QuickAction(content: QuickActionContent, modifier: Modifier, onClick: () -> 
 }
 
 @Composable
-fun SearchField(query: String, onChange: (String) -> Unit) {
+fun SearchField(query: String, onChange: (String) -> Unit, placeholder: String = "Search projects") {
     BasicTextField(
         value = query,
         onValueChange = onChange,
@@ -207,7 +128,7 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
                 ConcatIcon(ConcatIcons.Search, appearance = IconAppearance(tint = ConcatColors.fgDim, size = 18.dp))
                 Spacer(Modifier.width(Spacing.sm))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Search projects", style = ConcatType.body, color = ConcatColors.fgDim)
+                    if (query.isEmpty()) Text(placeholder, style = ConcatType.body, color = ConcatColors.fgDim)
                     field()
                 }
             }

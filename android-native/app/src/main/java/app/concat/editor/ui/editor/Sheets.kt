@@ -4,6 +4,7 @@
 package app.concat.editor.ui.editor
 
 import android.Manifest
+import android.content.Context
 import app.concat.editor.R
 import androidx.compose.ui.res.stringResource
 import android.content.pm.PackageManager
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.concat.editor.api.Clip
+import app.concat.editor.api.ProjectView
 import app.concat.editor.export.EXPORT_RATES
 import app.concat.editor.export.EXPORT_SIDES
 import app.concat.editor.export.ExportChoice
@@ -90,55 +92,82 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
     }
 
     ModalBottomSheet(onDismissRequest = { if (state !is ExportState.Running) close() else onDismiss() }) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when (val now = state) {
-                ExportState.Idle -> {
-                    Text(stringResource(R.string.common_export), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    val view = editor.view
-                    ExportLabel(stringResource(R.string.export_resolution))
-                    ExportChips(EXPORT_SIDES.map { it.first }, choice.shortSide, { side -> EXPORT_SIDES.first { it.first == side }.second }) {
-                        choice = choice.copy(shortSide = it)
-                    }
-                    ExportLabel(stringResource(R.string.common_frameRate))
-                    val asTimeline = stringResource(R.string.export_asTheTimeline)
-                    ExportChips(listOf<Int?>(null) + EXPORT_RATES, choice.fps, { it?.toString() ?: asTimeline }) {
-                        choice = choice.copy(fps = it)
-                    }
-                    ExportLabel(stringResource(R.string.phoneExport_quality))
-                    ExportChips(ExportQuality.entries, choice.quality, { stringResource(it.label) }) {
-                        choice = choice.copy(quality = it)
-                    }
-                    if (view != null && view.duration > 0) {
-                        val bytes = choice.estimate(view.width, view.height, view.fps, view.duration)
-                        Text(stringResource(R.string.phoneExport_estimate, sizeLabel(bytes)), color = Palette.muted, fontSize = 12.sp)
-                    }
-                    Button(onClick = ::start, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_export)) }
-                }
-                is ExportState.Running -> {
-                    Text(stringResource(R.string.phoneSheets_exporting, now.title), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    LinearProgressIndicator(progress = { now.fraction }, modifier = Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.phoneSheets_progress, (now.fraction * 100).toInt(), now.stage), color = Palette.muted, fontSize = 12.sp)
-                    Text(stringResource(R.string.phoneSheets_carriesOn), color = Palette.muted, fontSize = 12.sp)
-                    OutlinedButton(onClick = model.exports::cancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_cancel)) }
-                }
-                is ExportState.Done -> {
-                    Text(stringResource(R.string.phoneSheets_exported), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(now.note ?: stringResource(R.string.phoneExport_savedToMovies), color = Palette.muted, fontSize = 12.sp)
-                    Button(
-                        onClick = { context.startActivity(model.exports.shareIntent(now)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.phoneSheets_share)) }
-                    OutlinedButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneCommon_done)) }
-                }
-                is ExportState.Failed -> {
-                    Text(stringResource(if (now.cancelled) R.string.phoneSheets_cancelled else R.string.phoneSheets_failed), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    if (!now.cancelled) Text(now.message, color = Palette.muted, fontSize = 12.sp)
-                    Button(onClick = { model.exports.dismiss() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneCommon_back)) }
-                }
-            }
-            Spacer(Modifier.height(8.dp).navigationBarsPadding())
-        }
+        ExportSheetContent(ExportSheetContentContext(state, editor.view, choice, model, context, ::start, close) { choice = it })
     }
+}
+
+private data class ExportSheetContentContext(
+    val state: ExportState,
+    val view: ProjectView?,
+    val choice: ExportChoice,
+    val model: EditorViewModel,
+    val context: Context,
+    val start: () -> Unit,
+    val close: () -> Unit,
+    val onChoice: (ExportChoice) -> Unit,
+)
+
+@Composable
+private fun ExportSheetContent(context: ExportSheetContentContext) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (val state = context.state) {
+            ExportState.Idle -> ExportIdleContent(context)
+            is ExportState.Running -> ExportRunningContent(state, context.model)
+            is ExportState.Done -> ExportDoneContent(state, context)
+            is ExportState.Failed -> ExportFailedContent(state, context.model)
+        }
+        Spacer(Modifier.height(8.dp).navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun ExportIdleContent(context: ExportSheetContentContext) {
+    Text(stringResource(R.string.common_export), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    ExportLabel(stringResource(R.string.export_resolution))
+    ExportChips(EXPORT_SIDES.map { it.first }, context.choice.shortSide, { side -> EXPORT_SIDES.first { it.first == side }.second }) {
+        context.onChoice(context.choice.copy(shortSide = it))
+    }
+    ExportLabel(stringResource(R.string.common_frameRate))
+    val asTimeline = stringResource(R.string.export_asTheTimeline)
+    ExportChips(listOf<Int?>(null) + EXPORT_RATES, context.choice.fps, { it?.toString() ?: asTimeline }) {
+        context.onChoice(context.choice.copy(fps = it))
+    }
+    ExportLabel(stringResource(R.string.phoneExport_quality))
+    ExportChips(ExportQuality.entries, context.choice.quality, { stringResource(it.label) }) {
+        context.onChoice(context.choice.copy(quality = it))
+    }
+    val view = context.view
+    if (view != null && view.duration > 0) {
+        val bytes = context.choice.estimate(view.width, view.height, view.fps, view.duration)
+        Text(stringResource(R.string.phoneExport_estimate, sizeLabel(bytes)), color = Palette.muted, fontSize = 12.sp)
+    }
+    Button(onClick = context.start, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_export)) }
+}
+
+@Composable
+private fun ExportRunningContent(state: ExportState.Running, model: EditorViewModel) {
+    Text(stringResource(R.string.phoneSheets_exporting, state.title), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
+    Text(stringResource(R.string.phoneSheets_progress, (state.fraction * 100).toInt(), state.stage), color = Palette.muted, fontSize = 12.sp)
+    Text(stringResource(R.string.phoneSheets_carriesOn), color = Palette.muted, fontSize = 12.sp)
+    OutlinedButton(onClick = model.exports::cancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_cancel)) }
+}
+
+@Composable
+private fun ExportDoneContent(state: ExportState.Done, context: ExportSheetContentContext) {
+    Text(stringResource(R.string.phoneSheets_exported), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    Text(state.note ?: stringResource(R.string.phoneExport_savedToMovies), color = Palette.muted, fontSize = 12.sp)
+    Button(onClick = { context.context.startActivity(context.model.exports.shareIntent(state)) }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.phoneSheets_share))
+    }
+    OutlinedButton(onClick = context.close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneCommon_done)) }
+}
+
+@Composable
+private fun ExportFailedContent(state: ExportState.Failed, model: EditorViewModel) {
+    Text(stringResource(if (state.cancelled) R.string.phoneSheets_cancelled else R.string.phoneSheets_failed), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    if (!state.cancelled) Text(state.message, color = Palette.muted, fontSize = 12.sp)
+    Button(onClick = model.exports::dismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneCommon_back)) }
 }
 
 @Composable

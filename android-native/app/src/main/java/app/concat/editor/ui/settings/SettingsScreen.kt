@@ -56,6 +56,7 @@ import app.concat.editor.BuildConfig
 import app.concat.editor.api.ModelInfo
 import app.concat.editor.api.VersionInfo
 import app.concat.editor.concat
+import app.concat.editor.models.ModelsState
 import app.concat.editor.models.sizeLabel
 import app.concat.editor.ui.Palette
 import app.concat.editor.ui.editor.ModelFacts
@@ -98,53 +99,75 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize().background(Palette.background).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(ConcatIcons.ChevronLeft, contentDescription = stringResource(R.string.phoneCommon_back), tint = Palette.text)
-            }
-            Text(stringResource(R.string.common_settings), color = Palette.text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        SettingsHeader(onBack)
+        SettingsRows(SettingsRowsContext(model, models, version) { deleting = it })
+    }
+
+    SettingsDialogs(model, models, deleting) { deleting = null }
+}
+
+@Composable
+private fun SettingsHeader(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(ConcatIcons.ChevronLeft, contentDescription = stringResource(R.string.phoneCommon_back), tint = Palette.text)
         }
-        LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Text(stringResource(R.string.common_settings), color = Palette.text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun SettingsDialogs(model: SettingsViewModel, models: ModelsState, deleting: ModelInfo?, onDeleteDismiss: () -> Unit) {
+    deleting?.let { info ->
+        AlertDialog(
+            onDismissRequest = onDeleteDismiss,
+            confirmButton = {
+                TextButton(onClick = {
+                    model.models.delete(info)
+                    onDeleteDismiss()
+                }) { Text(stringResource(R.string.common_delete)) }
+            },
+            dismissButton = { TextButton(onClick = onDeleteDismiss) { Text(stringResource(R.string.phoneSettings_keep)) } },
+            text = { Text(stringResource(R.string.phoneSettings_deleteModel, info.label, sizeLabel(info.sizeBytes))) },
+        )
+    }
+    models.error?.let { message ->
+        AlertDialog(
+            onDismissRequest = model.models::dismissError,
+            confirmButton = { TextButton(onClick = model.models::dismissError) { Text(stringResource(R.string.phoneCommon_ok)) } },
+            text = { Text(message) },
+        )
+    }
+}
+
+private data class SettingsRowsContext(
+    val model: SettingsViewModel,
+    val models: ModelsState,
+    val version: VersionInfo?,
+    val onDelete: (ModelInfo) -> Unit,
+)
+
+@Composable
+private fun SettingsRows(context: SettingsRowsContext) {
+    val (model, models, version, onDelete) = context
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
             item { Heading(stringResource(R.string.settings_language)) }
             item { LanguageRow() }
             item { ProjectsFolderRow() }
             item { Heading(stringResource(R.string.phoneSettings_captionsModels)) }
             items(models.info.transcribers, key = { "t-${it.id}" }) { info ->
-                ModelRow(info, models.downloads[info.id]?.fraction, onDownload = { model.models.download(info) }, onDelete = { deleting = info })
+                ModelRow(info, models.downloads[info.id]?.fraction, onDownload = { model.models.download(info) }, onDelete = { onDelete(info) })
             }
             item { Heading(stringResource(R.string.phoneSettings_readAloudModels)) }
             items(models.info.speech, key = { "s-${it.id}" }) { info ->
-                ModelRow(info, models.downloads[info.id]?.fraction, onDownload = { model.models.download(info) }, onDelete = { deleting = info })
+                ModelRow(info, models.downloads[info.id]?.fraction, onDownload = { model.models.download(info) }, onDelete = { onDelete(info) })
             }
             if (!models.loaded) item { Text(stringResource(R.string.phoneCommon_loading), color = Palette.muted, fontSize = 12.sp) }
             item { Heading(stringResource(R.string.settings_about)) }
-            item {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    About(stringResource(R.string.phoneSettings_app), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                    // What a bug report needs, kept off the screen: copied whole.
-                    val context = LocalContext.current
-                    var copied by remember { mutableStateOf(false) }
-                    TextButton(onClick = {
-                        val details = listOf(
-                            "Concat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                            "Engine ${version?.concat ?: "?"}, API ${version?.apiVersion ?: "?"}" + if (model.fake) ", in memory" else "",
-                            "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
-                            "ABI ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}",
-                        ).joinToString("\n")
-                        context.getSystemService(android.content.ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("Concat", details))
-                        copied = true
-                    }) {
-                        Text(stringResource(if (copied) R.string.phoneSettings_copied else R.string.phoneSettings_copyDetails))
-                    }
-                }
-            }
+            item { SettingsAboutCard(model.fake, version) }
             item {
                 val context = LocalContext.current
                 var noLog by remember { mutableStateOf(false) }
@@ -155,27 +178,6 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
-    }
-
-    deleting?.let { info ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.models.delete(info)
-                    deleting = null
-                }) { Text(stringResource(R.string.common_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.phoneSettings_keep)) } },
-            text = { Text(stringResource(R.string.phoneSettings_deleteModel, info.label, sizeLabel(info.sizeBytes))) },
-        )
-    }
-    models.error?.let { message ->
-        AlertDialog(
-            onDismissRequest = model.models::dismissError,
-            confirmButton = { TextButton(onClick = model.models::dismissError) { Text(stringResource(R.string.phoneCommon_ok)) } },
-            text = { Text(message) },
-        )
     }
 }
 

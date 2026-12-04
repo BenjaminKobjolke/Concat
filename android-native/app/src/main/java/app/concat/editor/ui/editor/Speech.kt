@@ -39,9 +39,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.concat.editor.api.JobTracker
 import app.concat.editor.api.SpeechRequest
+import app.concat.editor.api.ModelInfo
+import app.concat.editor.api.VoiceItem
 import app.concat.editor.api.errorMessage
 import app.concat.editor.api.wasCancelled
 import app.concat.editor.concat
+import app.concat.editor.models.ModelDownload
+import app.concat.editor.models.ModelStore
 import app.concat.editor.ui.Palette
 import app.concat.editor.ui.components.ToolPanel
 import app.concat.editor.ui.components.ToolPanelOptions
@@ -173,22 +177,8 @@ fun SpeechSheet(speech: SpeechViewModel, editor: EditorViewModel, onDismiss: () 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ui.error?.let { Text(it, color = ConcatColors.warn, fontSize = 12.sp) }
-            OutlinedTextField(
-                value = ui.text,
-                onValueChange = speech::setText,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.phoneSpeech_hint)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                minLines = 3,
-                maxLines = 8,
-                enabled = !ui.running,
-            )
-            SectionLabel(stringResource(R.string.common_model))
-            ModelPicker(models.info.speech, ui.model, models.downloads, ModelPickerActions({ speech.chooseModel(it.id) }, store::download))
-            if (voices.isNotEmpty()) {
-                SectionLabel(stringResource(R.string.speech_voice))
-                ChoiceChips(voices.map { it.id }, ui.voice ?: -1, { id -> voiceName(voices.first { it.id == id }.name) }, speech::chooseVoice)
-            }
+            SpeechTextInput(ui, speech)
+            SpeechChoices(SpeechChoicesContext(models.info.speech, models.downloads, ui.model, voices, ui.voice, speech, store))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel(stringResource(R.string.common_speed))
                 Spacer(Modifier.weight(1f))
@@ -207,6 +197,50 @@ fun SpeechSheet(speech: SpeechViewModel, editor: EditorViewModel, onDismiss: () 
             }
             Spacer(Modifier.navigationBarsPadding().padding(bottom = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun SpeechTextInput(ui: SpeechUi, speech: SpeechViewModel) {
+    OutlinedTextField(
+        value = ui.text,
+        onValueChange = speech::setText,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.phoneSpeech_hint)) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        minLines = 3,
+        maxLines = 8,
+        enabled = !ui.running,
+    )
+}
+
+private data class SpeechChoicesContext(
+    val models: List<ModelInfo>,
+    val downloads: Map<String, ModelDownload>,
+    val selectedModel: String?,
+    val voices: List<VoiceItem>,
+    val selectedVoice: Int?,
+    val speech: SpeechViewModel,
+    val store: ModelStore,
+)
+
+@Composable
+private fun SpeechChoices(context: SpeechChoicesContext) {
+    SectionLabel(stringResource(R.string.common_model))
+    ModelPicker(
+        context.models,
+        context.selectedModel,
+        context.downloads,
+        ModelPickerActions({ context.speech.chooseModel(it.id) }, context.store::download),
+    )
+    if (context.voices.isNotEmpty()) {
+        SectionLabel(stringResource(R.string.speech_voice))
+        ChoiceChips(
+            context.voices.map { it.id },
+            context.selectedVoice ?: -1,
+            { id -> voiceName(context.voices.first { it.id == id }.name) },
+            context.speech::chooseVoice,
+        )
     }
 }
 

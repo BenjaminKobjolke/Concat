@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -34,17 +33,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,20 +55,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import app.concat.editor.api.AppliedEffect
 import app.concat.editor.api.Clip
 import app.concat.editor.api.ClipKind
 import app.concat.editor.api.PackageInfo
-import app.concat.editor.api.ParamInfo
 import app.concat.editor.concat
 import app.concat.editor.ui.Palette
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 data class CatalogueUi(val packages: List<PackageInfo> = emptyList(), val loaded: Boolean = false, val error: String? = null)
 
@@ -152,43 +143,70 @@ fun CatalogueSheet(context: CatalogueSheetContext) {
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.common_adjust)) }, enabled = clip != null)
             }
             if (tab == 0) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    leadingIcon = { Icon(ConcatIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    placeholder = { Text(stringResource(R.string.phoneCatalogue_search, stringResource(shelf.title).lowercase())) },
+                CatalogueBrowse(
+                    CatalogueBrowseData(
+                        shelf, state, clip, shown, categories, category, query,
+                        onQuery = { query = it },
+                        onCategory = { category = it },
+                        onApply = { pkg ->
+                            editor.applyPackage(pkg.kind, pkg.id, pkg.name)
+                            if (pkg.params.any { it.sliderable }) tab = 1
+                        },
+                    ),
                 )
-                ChoiceChips(listOf<String?>(null) + categories, category, { it ?: stringResource(R.string.common_all) }) { category = it }
-                when {
-                    !state.loaded -> SectionLabel(stringResource(R.string.phoneCommon_loading))
-                    state.error != null -> SectionLabel(state.error ?: "")
-                    shown.isEmpty() -> SectionLabel(stringResource(R.string.phoneCatalogue_nothingMatches))
-                }
-                if (shelf != Shelf.Transitions && clip == null) SectionLabel(stringResource(R.string.phoneCatalogue_selectToApply))
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(92.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for ((group, packages) in shown.groupBy { it.category }.toSortedMap()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "header-$group") {
-                            Text(group, color = Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                        }
-                        items(packages, key = { it.id }) { pkg ->
-                            PackageTile(pkg, enabled = clip != null || shelf == Shelf.Transitions) {
-                                editor.applyPackage(pkg.kind, pkg.id, pkg.name)
-                                if (pkg.params.any { it.sliderable }) tab = 1
-                            }
-                        }
-                    }
-                }
             } else {
                 AdjustChain(clip, kinds, catalogue, editor)
             }
             Spacer(Modifier.navigationBarsPadding().padding(bottom = 8.dp))
+        }
+    }
+}
+
+private data class CatalogueBrowseData(
+    val shelf: Shelf,
+    val state: CatalogueUi,
+    val clip: Clip?,
+    val shown: List<PackageInfo>,
+    val categories: List<String>,
+    val category: String?,
+    val query: String,
+    val onQuery: (String) -> Unit,
+    val onCategory: (String?) -> Unit,
+    val onApply: (PackageInfo) -> Unit,
+)
+
+@Composable
+private fun CatalogueBrowse(data: CatalogueBrowseData) {
+    OutlinedTextField(
+        value = data.query,
+        onValueChange = data.onQuery,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        leadingIcon = { Icon(ConcatIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        placeholder = { Text(stringResource(R.string.phoneCatalogue_search, stringResource(data.shelf.title).lowercase())) },
+    )
+    ChoiceChips(listOf<String?>(null) + data.categories, data.category, { it ?: stringResource(R.string.common_all) }, data.onCategory)
+    when {
+        !data.state.loaded -> SectionLabel(stringResource(R.string.phoneCommon_loading))
+        data.state.error != null -> SectionLabel(data.state.error ?: "")
+        data.shown.isEmpty() -> SectionLabel(stringResource(R.string.phoneCatalogue_nothingMatches))
+    }
+    if (data.shelf != Shelf.Transitions && data.clip == null) SectionLabel(stringResource(R.string.phoneCatalogue_selectToApply))
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(92.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for ((group, packages) in data.shown.groupBy { it.category }.toSortedMap()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header-$group") {
+                Text(group, color = Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            }
+            items(packages, key = { it.id }) { pkg ->
+                PackageTile(pkg, enabled = data.clip != null || data.shelf == Shelf.Transitions) {
+                    data.onApply(pkg)
+                }
+            }
         }
     }
 }
@@ -217,127 +235,5 @@ private fun PackageTile(pkg: PackageInfo, enabled: Boolean, onClick: () -> Unit)
         }
         Spacer(Modifier.height(4.dp))
         Text(pkg.name, color = Palette.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-    }
-}
-
-/** The selected clip's links of [kinds], newest first, each with its knobs. */
-@Composable
-private fun AdjustChain(clip: Clip?, kinds: List<String>, catalogue: CatalogueViewModel, editor: EditorViewModel) {
-    if (clip == null) {
-        SectionLabel(stringResource(R.string.phoneCatalogue_selectToAdjust))
-        return
-    }
-    // (field, index in that chain, link): indices are the chain's own, as updateClip replaces it whole.
-    val links = buildList {
-        if ("audio" in kinds) clip.filters.forEachIndexed { i, link -> add(Triple("filters", i, link)) }
-        clip.videoEffects.forEachIndexed { i, link ->
-            val kind = catalogue.find(link.id)?.kind
-            val fits = when {
-                clip.kind == ClipKind.Transition -> "transition" in kinds
-                kind == null -> "effect" in kinds
-                else -> kind in kinds
-            }
-            if (fits) add(Triple("videoEffects", i, link))
-        }
-    }.reversed()
-    if (links.isEmpty()) {
-        SectionLabel(stringResource(R.string.phoneCatalogue_nothingApplied))
-        return
-    }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(links, key = { "${clip.id}/${it.first}/${it.second}/${it.third.id}" }) { (field, index, link) ->
-            LinkCard(LinkCardState(clip, field, index, link, catalogue.find(link.id), editor, removable = clip.kind != ClipKind.Transition))
-        }
-    }
-}
-
-private data class LinkCardState(
-    val clip: Clip,
-    val field: String,
-    val index: Int,
-    val link: AppliedEffect,
-    val pkg: PackageInfo?,
-    val editor: EditorViewModel,
-    val removable: Boolean,
-)
-
-@Composable
-private fun LinkCard(state: LinkCardState) {
-    val (clip, field, index, link, pkg, editor, removable) = state
-    // The sheet's own copy of the knobs, so a drag is not pulled back by replies still on their way.
-    val values = remember(clip.id, field, index, link.id) {
-        mutableStateMapOf<String, Double>().apply { putAll(link.params) }
-    }
-    var enabled by remember(clip.id, field, index, link.id) { mutableStateOf(link.enabled) }
-    fun send() {
-        val out = JSONObject(link.raw.toString())
-        val params = JSONObject()
-        values.forEach { (key, value) -> params.put(key, value) }
-        out.put("params", params).put("enabled", enabled)
-        editor.setLink(clip.id, field, index, out)
-    }
-    // A transition's package and knobs are the clip itself: it is changed by
-    // picking another, not adjusted here.
-    val adjustable = clip.kind != ClipKind.Transition
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(pkg?.name ?: link.id, color = Palette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (adjustable) {
-                Switch(checked = enabled, onCheckedChange = {
-                    enabled = it
-                    send()
-                })
-            }
-            if (removable) TextButton(onClick = { editor.removeLink(clip.id, field, index) }) { Text(stringResource(R.string.common_remove)) }
-        }
-        val params = pkg?.params?.filter { it.sliderable && adjustable }.orEmpty()
-        if (params.isEmpty()) SectionLabel(pkg?.description?.ifBlank { null } ?: stringResource(R.string.phoneCatalogue_nothingToAdjust))
-        for (param in params) {
-            ParamControl(param, values[param.key] ?: param.default) {
-                values[param.key] = it
-                send()
-            }
-        }
-    }
-}
-
-/** One knob: a slider for a number, a switch for a flag, chips for a choice. */
-@Composable
-private fun ParamControl(param: ParamInfo, value: Double, onChange: (Double) -> Unit) {
-    when (param.type) {
-        "bool" -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(param.label, color = Palette.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Switch(checked = value != 0.0, onCheckedChange = { onChange(if (it) 1.0 else 0.0) })
-        }
-        "enum" -> Column {
-            SectionLabel(param.label)
-            val options = param.values.indices.toList()
-            val current = param.values.indexOfFirst { it == value }.coerceAtLeast(0)
-            ChoiceChips(options, current, { param.labels.getOrNull(it) ?: param.values[it].toString() }) { onChange(param.values[it]) }
-        }
-        else -> Column {
-            val low = param.min.toFloat()
-            val high = param.max.toFloat().coerceAtLeast(low + 1e-3f)
-            val step = if (param.type == "int") param.step.coerceAtLeast(1.0) else param.step
-            val steps = if (step > 0) (((high - low) / step).roundToInt() - 1).coerceIn(0, 200) else 0
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(param.label, color = Palette.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                val shown = if (param.type == "int" || step >= 1) "%.0f".format(value) else "%.2f".format(value)
-                Text("$shown${param.unit}", color = Palette.accent, fontSize = 12.sp)
-            }
-            Slider(
-                value = value.toFloat().coerceIn(low, high),
-                onValueChange = { raw ->
-                    var next = raw.toDouble()
-                    if (step > 0) next = param.min + ((next - param.min) / step).roundToInt() * step
-                    onChange(next.coerceIn(param.min, param.max))
-                },
-                valueRange = low..high,
-                steps = steps,
-            )
-        }
     }
 }

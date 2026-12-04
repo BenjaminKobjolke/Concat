@@ -54,7 +54,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -69,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.concat.editor.api.Clip
 import app.concat.editor.api.ProjectView
 import app.concat.editor.concat
 import app.concat.editor.ui.icons.ConcatIcons
@@ -93,149 +96,8 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: String? = null) {
-    val application = LocalContext.current.applicationContext as Application
-    val models = rememberEditorModels(application, path, session)
-    val (model, captions, speech, voiceover, catalogue) = models
-    val ui by model.ui.collectAsStateWithLifecycle()
-    val haptics = LocalHapticFeedback.current
-    val menuState = remember { mutableStateOf(Menu.Root) }
-    val panelState = remember {
-        mutableStateOf(
-            when (startTool) {
-                "captions" -> Panel.Captions
-                "speech" -> Panel.Speech
-                else -> null
-            },
-        )
-    }
-    var panel by panelState
-    val shownPanelState = remember { mutableStateOf(panel) }
-    val catalogueShelfState = remember { mutableStateOf<Shelf?>(null) }
-    val catalogueAdjustState = remember { mutableStateOf(false) }
-    val exportingState = remember { mutableStateOf(false) }
-    val renamingState = remember { mutableStateOf(false) }
-    val fullscreenState = remember { mutableStateOf(false) }
-    val inlineEditState = remember { mutableStateOf<String?>(null) }
-
-    EditorLifecycleEffects(model)
-    EditorBackHandler(EditorBackHandlerState(model, onClosed, inlineEditState, fullscreenState, panelState, ui, menuState))
-
-    val pickers = rememberEditorPickers(model)
-
-    val view = ui.view
-    EditorCaptionAutoOpen(startTool, view, model, panelState)
-    val coverImage = remember(ui.cover) { ui.cover?.asImageBitmap() }
-    val selected = view?.clip(ui.selected)
-    val mainTrackId = view?.let { v -> v.tracks.getOrNull(mainTrackIndex(v))?.id }
-
-    // A clip's panels go when the clip does.
-    LaunchedEffect(selected?.id) {
-        if (selected == null && panel in CLIP_PANELS) panel = null
-        if (selected != null && panel == Panel.TextNew) panel = null
-    }
-
-    val context = EditorLayoutContext(
-        application = application,
-        path = path,
-        onClosed = onClosed,
-        model = model,
-        ui = ui,
-        view = view,
-        selected = selected,
-        coverImage = coverImage,
-        mainTrackId = mainTrackId,
-        menu = menuState,
-        panel = panelState,
-        shownPanel = shownPanelState,
-        fullscreen = fullscreenState,
-        inlineEdit = inlineEditState,
-        exporting = exportingState,
-        renaming = renamingState,
-        catalogueShelf = catalogueShelfState,
-        catalogueAdjust = catalogueAdjustState,
-        catalogue = catalogue,
-        captions = captions,
-        speech = speech,
-        voiceover = voiceover,
-        haptics = haptics,
-        pickers = pickers,
-    )
-    EditorScreenContent(context, WindowInsets.isImeVisible)
-}
-
-private data class EditorModels(
-    val editor: EditorViewModel,
-    val captions: CaptionsViewModel,
-    val speech: SpeechViewModel,
-    val voiceover: VoiceoverViewModel,
-    val catalogue: CatalogueViewModel,
-)
-
-@Composable
-private fun rememberEditorModels(application: Application, path: String, session: Int) = EditorModels(
-    editor = viewModel(key = "$path#$session", factory = viewModelFactory { initializer { EditorViewModel(application, path) } }),
-    captions = viewModel(key = "$path#$session#captions", factory = viewModelFactory { initializer { CaptionsViewModel(application, path) } }),
-    speech = viewModel(key = "$path#$session#speech", factory = viewModelFactory { initializer { SpeechViewModel(application, path) } }),
-    voiceover = viewModel(key = "$path#$session#voiceover", factory = viewModelFactory { initializer { VoiceoverViewModel(application) } }),
-    catalogue = viewModel(key = "catalogue", factory = viewModelFactory { initializer { CatalogueViewModel(application) } }),
-)
-
-@Composable
-private fun EditorLifecycleEffects(model: EditorViewModel) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, model) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> model.pause()
-                Lifecycle.Event.ON_STOP -> model.save()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-}
-
-@Composable
-private fun EditorBackHandler(state: EditorBackHandlerState) {
-    val (model, onClosed, inlineEdit, fullscreen, panel, ui, menu) = state
-    BackHandler {
-        when {
-            inlineEdit.value != null -> inlineEdit.value = null
-            fullscreen.value -> fullscreen.value = false
-            panel.value != null -> panel.value = null
-            ui.selected != null -> model.select(null)
-            menu.value != Menu.Root -> menu.value = Menu.Root
-            else -> model.close(onClosed)
-        }
-    }
-}
-
-private data class EditorBackHandlerState(
-    val model: EditorViewModel,
-    val onClosed: () -> Unit,
-    val inlineEdit: androidx.compose.runtime.MutableState<String?>,
-    val fullscreen: androidx.compose.runtime.MutableState<Boolean>,
-    val panel: androidx.compose.runtime.MutableState<Panel?>,
-    val ui: EditorUi,
-    val menu: androidx.compose.runtime.MutableState<Menu>,
-)
-
-@Composable
-private fun EditorCaptionAutoOpen(startTool: String?, view: ProjectView?, model: EditorViewModel, panel: androidx.compose.runtime.MutableState<Panel?>) {
-    var askedForVideo by remember { mutableStateOf(startTool != "captions") }
-    val pickForCaptions = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) model.import(listOf(uri), audio = false)
-        panel.value = Panel.Captions
-    }
-    LaunchedEffect(view != null) {
-        if (askedForVideo || view == null) return@LaunchedEffect
-        askedForVideo = true
-        if (view.clips.none { it.kind.hasSound }) {
-            panel.value = null
-            pickForCaptions.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-        }
-    }
+    val setup = rememberEditorScreenSetup(path, session, onClosed, startTool)
+    EditorScreenContent(setup.layoutContext(), WindowInsets.isImeVisible)
 }
 
 @Composable
@@ -319,24 +181,7 @@ private fun ColumnScope.EditorScreenWorkspace(context: EditorLayoutContext, imeV
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             val room = maxHeight
             if (view != null) {
-                Timeline(
-                    TimelineContext(
-                        view = view,
-                        projectPath = context.path,
-                        media = context.application.concat.media,
-                        position = context.ui.position,
-                        selected = context.ui.selected,
-                        onScrub = model::scrubTo,
-                        onSelect = { model.select(it); if (it != null) menu = Menu.Root },
-                        onMove = model::move,
-                        onTrim = model::trim,
-                        onAddMedia = context.pickers.addMedia,
-                        onTransition = { model.select(it); panel = Panel.Transitions },
-                        onMuteTrack = model::setTrackSoundMuted,
-                        onCover = { model.select(null); panel = Panel.Cover },
-                        cover = context.coverImage,
-                    ),
-                )
+                EditorTimeline(context)
             }
             PanelSlot(visible = panel != null, modifier = Modifier.align(Alignment.BottomCenter)) {
                 EditorPanelContent(
@@ -370,27 +215,29 @@ private fun EditorScreenTools(context: EditorLayoutContext) {
     val model = context.model
     val mainTrackId = context.mainTrackId
     val tools = toolsFor(
-        selected,
-        menu,
-        mainTrackId,
-        panel,
-        ToolActions(
-            openPanel = { context.panel.value = if (context.panel.value == it) null else it },
-            setMenu = { context.menu.value = it },
-            deselect = { model.select(null); context.panel.value = null },
-            addMedia = context.pickers.addMedia,
-            addOverlay = context.pickers.addOverlay,
-            addAudio = context.pickers.addAudio,
-            replace = context.pickers.replace,
-            reversing = context.ui.reversing,
-            view = context.view,
-            selectMain = { model.selectAtPlayhead(mainTrackId) },
-            split = {
-                context.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                model.split()
-            },
-            catalogue = { shelf, adjust -> context.catalogueAdjust.value = adjust; context.catalogueShelf.value = shelf },
-            model = model,
+        ToolbarSelection(
+            selected = selected,
+            menu = menu,
+            mainTrackId = mainTrackId,
+            panel = panel,
+            actions = ToolActions(
+                openPanel = { context.panel.value = if (context.panel.value == it) null else it },
+                setMenu = { context.menu.value = it },
+                deselect = { model.select(null); context.panel.value = null },
+                addMedia = context.pickers.addMedia,
+                addOverlay = context.pickers.addOverlay,
+                addAudio = context.pickers.addAudio,
+                replace = context.pickers.replace,
+                reversing = context.ui.reversing,
+                view = context.view,
+                selectMain = { model.selectAtPlayhead(mainTrackId) },
+                split = {
+                    context.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    model.split()
+                },
+                catalogue = { shelf, adjust -> context.catalogueAdjust.value = adjust; context.catalogueShelf.value = shelf },
+                model = model,
+            ),
         ),
     )
     Toolbar(tools, "${selected?.kind}-${selected != null}-$menu")
@@ -408,45 +255,6 @@ private fun BoxScope.EditorMessage(message: String?, previewHeight: Dp, model: E
                 .clip(RoundedCornerShape(Radii.lg)).background(ConcatColors.raised).clickable { model.dismissMessage() }
                 .padding(horizontal = Spacing.lg, vertical = 10.dp),
         ) { Text(it, style = ConcatType.label, color = ConcatColors.fg, textAlign = TextAlign.Center) }
-    }
-}
-
-/** Where a tool's panel slides up from the toolbar, and back down. */
-@Composable
-private fun PanelSlot(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = slideInVertically(Motion.tweenMedium()) { it } + fadeIn(Motion.tweenShort()),
-        exit = slideOutVertically(Motion.tweenShort()) { it } + fadeOut(Motion.tweenShort()),
-    ) { content() }
-}
-
-@Composable
-internal fun Toolbar(tools: List<Tool>, key: String) {
-    Box(Modifier.fillMaxWidth().height(Dimens.toolbar).background(ConcatColors.launchPanel)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ConcatColors.line))
-        // Keyed by what is selected, not by the tools' states, so a tool lighting up does not swap the row.
-        Crossfade(targetState = key, animationSpec = Motion.tweenShort(), label = "toolbar") {
-            Row(
-                Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.xs, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for ((index, tool) in tools.withIndex()) {
-                    if (index == 0 && tool.label.isEmpty()) {
-                        Box(
-                            Modifier.width(44.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.md))
-                                .clickable(onClickLabel = stringResource(R.string.phoneCommon_back), onClick = tool.onClick),
-                            contentAlignment = Alignment.Center,
-                        ) { ConcatIcon(tool.icon, appearance = IconAppearance(size = 22.dp, label = stringResource(R.string.phoneCommon_back))) }
-                        Box(Modifier.width(1.dp).height(32.dp).background(ConcatColors.lineStrong))
-                        Spacer(Modifier.width(Spacing.xs))
-                    } else {
-                        ToolButton(tool.icon, tool.label, tool.onClick, options = ToolButtonOptions(active = tool.active, enabled = tool.enabled))
-                    }
-                }
-            }
-        }
     }
 }
 

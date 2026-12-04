@@ -75,41 +75,48 @@ fun ModelPicker(
     downloads: Map<String, ModelDownload>,
     actions: ModelPickerActions,
 ) {
-    val (onSelect, onDownload) = actions
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (models.isEmpty()) SectionLabel(stringResource(R.string.phoneSheetParts_noModels))
         for (model in models) {
-            val picked = model.id == selected
-            val downloading = downloads[model.id]
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(if (picked) Palette.raised else Palette.surface)
-                    .border(if (picked) 1.5.dp else 0.dp, if (picked) Palette.accent else Palette.surface, RoundedCornerShape(10.dp))
-                    .clickable(enabled = model.downloaded) { onSelect(model) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(model.label, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        ModelFacts(model)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    when {
-                        downloading != null -> Text(
-                            if (downloading.unpacking) stringResource(R.string.phoneSheetParts_unpacking) else "${(downloading.fraction * 100).toInt()}%",
-                            color = Palette.accent,
-                            fontSize = 12.sp,
-                        )
-                        !model.downloaded -> OutlinedButton(onClick = { onDownload(model) }) { Text(stringResource(R.string.settings_download)) }
-                        picked -> app.concat.editor.ui.components.ConcatIcon(app.concat.editor.ui.icons.ConcatIcons.Check, app.concat.editor.ui.components.IconAppearance(tint = Palette.accent, size = 20.dp))
-                    }
-                }
-                if (downloading != null) {
-                    Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(progress = { downloading.fraction }, modifier = Modifier.fillMaxWidth())
-                }
-            }
+            ModelPickerRow(model, selected == model.id, downloads[model.id], actions)
         }
+    }
+}
+
+@Composable
+private fun ModelPickerRow(model: ModelInfo, picked: Boolean, downloading: ModelDownload?, actions: ModelPickerActions) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(if (picked) Palette.raised else Palette.surface)
+            .border(if (picked) 1.5.dp else 0.dp, if (picked) Palette.accent else Palette.surface, RoundedCornerShape(10.dp))
+            .clickable(enabled = model.downloaded) { actions.onSelect(model) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(model.label, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                ModelFacts(model)
+            }
+            Spacer(Modifier.width(8.dp))
+            ModelPickerAction(model, picked, downloading, actions)
+        }
+        if (downloading != null) {
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { downloading.fraction }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ModelPickerAction(model: ModelInfo, picked: Boolean, downloading: ModelDownload?, actions: ModelPickerActions) {
+    when {
+        downloading != null -> Text(
+            if (downloading.unpacking) stringResource(R.string.phoneSheetParts_unpacking) else "${(downloading.fraction * 100).toInt()}%",
+            color = Palette.accent,
+            fontSize = 12.sp,
+        )
+        !model.downloaded -> OutlinedButton(onClick = { actions.onDownload(model) }) { Text(stringResource(R.string.settings_download)) }
+        picked -> app.concat.editor.ui.components.ConcatIcon(app.concat.editor.ui.icons.ConcatIcons.Check, app.concat.editor.ui.components.IconAppearance(tint = Palette.accent, size = 20.dp))
     }
 }
 

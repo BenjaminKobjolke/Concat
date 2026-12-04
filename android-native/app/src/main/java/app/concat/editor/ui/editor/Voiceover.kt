@@ -197,38 +197,51 @@ fun VoiceoverSheet(voiceover: VoiceoverViewModel, editor: EditorViewModel, onDis
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ui.error?.let { Text(it, color = ConcatColors.warn, fontSize = 12.sp) }
-            when (val state = ui.state) {
-                VoiceoverState.Idle -> {
-                    SectionLabel(stringResource(R.string.phoneVoiceover_hint))
-                    Button(
-                        onClick = ::begin,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF375F)),
-                        modifier = Modifier.size(84.dp),
-                    ) { Text(stringResource(R.string.phoneVoiceover_rec), fontWeight = FontWeight.Bold) }
-                }
-                is VoiceoverState.CountIn -> {
-                    Text("${state.seconds}", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Palette.text)
-                    OutlinedButton(onClick = voiceover::discard) { Text(stringResource(R.string.common_cancel)) }
-                }
-                is VoiceoverState.Recording -> {
-                    val whole = state.elapsed.toLong()
-                    Text(
-                        stringResource(R.string.phoneVoiceover_recording, "%d:%02d.%d".format(whole / 60, whole % 60, ((state.elapsed - whole) * 10).toInt())),
-                        color = Color(0xFFFF375F),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 20.sp,
-                    )
-                    LevelMeter(state.level)
-                    Button(onClick = {
-                        voiceover.stop(editor)
-                        onDismiss()
-                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneVoiceover_stopAndPlace)) }
-                    OutlinedButton(onClick = voiceover::discard, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneVoiceover_discard)) }
-                }
-            }
+            VoiceoverControls(VoiceoverControlsContext(ui, voiceover, editor, ::begin, onDismiss))
             Spacer(Modifier.height(4.dp).navigationBarsPadding())
+        }
+    }
+}
+
+private data class VoiceoverControlsContext(
+    val ui: VoiceoverUi,
+    val voiceover: VoiceoverViewModel,
+    val editor: EditorViewModel,
+    val begin: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+@Composable
+private fun VoiceoverControls(context: VoiceoverControlsContext) {
+    context.ui.error?.let { Text(it, color = ConcatColors.warn, fontSize = 12.sp) }
+    when (val state = context.ui.state) {
+        VoiceoverState.Idle -> {
+            SectionLabel(stringResource(R.string.phoneVoiceover_hint))
+            Button(
+                onClick = context.begin,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF375F)),
+                modifier = Modifier.size(84.dp),
+            ) { Text(stringResource(R.string.phoneVoiceover_rec), fontWeight = FontWeight.Bold) }
+        }
+        is VoiceoverState.CountIn -> {
+            Text("${state.seconds}", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Palette.text)
+            OutlinedButton(onClick = context.voiceover::discard) { Text(stringResource(R.string.common_cancel)) }
+        }
+        is VoiceoverState.Recording -> {
+            val whole = state.elapsed.toLong()
+            Text(
+                stringResource(R.string.phoneVoiceover_recording, "%d:%02d.%d".format(whole / 60, whole % 60, ((state.elapsed - whole) * 10).toInt())),
+                color = Color(0xFFFF375F),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 20.sp,
+            )
+            LevelMeter(state.level)
+            Button(onClick = {
+                context.voiceover.stop(context.editor)
+                context.onDismiss()
+            }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneVoiceover_stopAndPlace)) }
+            OutlinedButton(onClick = context.voiceover::discard, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.phoneVoiceover_discard)) }
         }
     }
 }

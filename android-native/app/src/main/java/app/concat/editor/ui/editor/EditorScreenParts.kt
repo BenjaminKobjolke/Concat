@@ -192,103 +192,28 @@ internal data class EditorLayoutContext(
     val pickers: EditorPickers,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EditorScreenLayout(context: EditorLayoutContext) {
-    var menu by context.menu
-    var panel by context.panel
-    var fullscreen by context.fullscreen
-    var inlineEdit by context.inlineEdit
-    var exporting by context.exporting
-    var renaming by context.renaming
-    var catalogueShelf by context.catalogueShelf
-    var catalogueAdjust by context.catalogueAdjust
+internal fun EditorTimeline(context: EditorLayoutContext) {
+    val view = context.view ?: return
     val model = context.model
-    val ui = context.ui
-    val view = context.view
-    val selected = context.selected
-    val mainTrackId = context.mainTrackId
-    val coverImage = context.coverImage
-    val addMedia = context.pickers.addMedia
-    BoxWithConstraints(Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding()) {
-        val total = maxHeight
-        val imeVisible = WindowInsets.isImeVisible
-        val previewHeight: Dp = if (fullscreen) total - Dimens.topBar - Dimens.transport else total * Dimens.PREVIEW_SHARE
-        Column(Modifier.fillMaxSize()) {
-            EditorScreenHeader(context, previewHeight)
-            EditorScreenWorkspace(context, imeVisible)
-        }
-        EditorMessage(ui.message, previewHeight, model::dismissMessage)
-    }
-    EditorModals(EditorModalContext(
-        model = model, view = view, catalogue = context.catalogue, shelf = catalogueShelf,
-        catalogueAdjust = catalogueAdjust, exporting = exporting, renaming = renaming,
-        onCloseShelf = { catalogueShelf = null }, onCloseExport = { exporting = false },
-        onCloseRename = { renaming = false },
-    ))
-}
-
-@Composable
-private fun ColumnScope.EditorScreenWorkspace(context: EditorLayoutContext, imeVisible: Boolean) {
-    var menu by context.menu
-    var panel by context.panel
-    var catalogueShelf by context.catalogueShelf
-    var catalogueAdjust by context.catalogueAdjust
-    if (context.fullscreen.value) return
-    val model = context.model
-    val ui = context.ui
-    val view = context.view
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-        val room = maxHeight
-        if (view != null) {
-            Timeline(TimelineContext(
-                view = view, projectPath = context.path, media = context.application.concat.media,
-                position = ui.position, selected = ui.selected, onScrub = model::scrubTo,
-                onSelect = { model.select(it); if (it != null) menu = Menu.Root },
-                onMove = model::move, onTrim = model::trim, onAddMedia = context.pickers.addMedia,
-                onTransition = { model.select(it); panel = Panel.Transitions },
-                onMuteTrack = model::setTrackSoundMuted,
-                onCover = { model.select(null); panel = Panel.Cover }, cover = context.coverImage,
-            ))
-        }
-        PanelSlot(visible = panel != null, modifier = Modifier.align(Alignment.BottomCenter)) {
-            EditorPanelContent(context.shownPanel.value, room, EditorPanelContext(
-                view = view, selected = context.selected, ui = ui, model = model,
-                catalogue = context.catalogue, captions = context.captions,
-                speech = context.speech, voiceover = context.voiceover,
-                onClose = { panel = null }, onCoverPicture = context.pickers.cover,
-                onCatalogue = { shelf, adjust -> catalogueAdjust = adjust; catalogueShelf = shelf },
-            ))
-        }
-    }
-    if (!imeVisible) {
-        EditorToolRow(EditorToolRowContext(
-            selected = context.selected, menu = menu, mainTrackId = context.mainTrackId, panel = panel,
-            ui = ui, model = model, haptics = context.haptics,
-            openPanel = { panel = if (panel == it) null else it }, setMenu = { menu = it },
-            deselect = { model.select(null); panel = null }, addMedia = context.pickers.addMedia,
-            addOverlay = context.pickers.addOverlay, addAudio = context.pickers.addAudio,
-            replace = context.pickers.replace, selectMain = { model.selectAtPlayhead(context.mainTrackId) },
-            split = model::split,
-            catalogue = { shelf, adjust -> catalogueAdjust = adjust; catalogueShelf = shelf },
-        ))
-    }
-}
-
-@Composable
-private fun EditorScreenHeader(context: EditorLayoutContext, previewHeight: Dp) {
-    TopBar(TopBarContext(
-        content = TopBarContent(context.view?.name ?: "", context.view?.let { resolutionLabel(it) } ?: "", context.view != null && context.view.clips.isNotEmpty()),
-        actions = TopBarActions({ context.model.close(context.onClosed) }, { context.renaming.value = true }, { context.exporting.value = true }),
-    ))
-    EditorPreviewArea(EditorPreviewContext(
-        view = context.view, height = previewHeight, model = context.model, ui = context.ui, mainTrackId = context.mainTrackId,
-        inlineEdit = context.inlineEdit.value, onInlineEdit = { context.inlineEdit.value = it },
-        onSelect = { context.model.select(it); if (it != null) context.menu.value = Menu.Root },
-    ))
-    EditorTransportRow(EditorTransportContext(
-        ui = context.ui, view = context.view, selected = context.selected,
-        fullscreen = context.fullscreen.value, model = context.model,
-        onFullscreen = { context.fullscreen.value = !context.fullscreen.value },
-    ))
+    val menu = context.menu
+    val panel = context.panel
+    Timeline(
+        TimelineContext(
+            view = view,
+            projectPath = context.path,
+            media = context.application.concat.media,
+            position = context.ui.position,
+            selected = context.ui.selected,
+            onScrub = model::scrubTo,
+            onSelect = { model.select(it); if (it != null) menu.value = Menu.Root },
+            onMove = model::move,
+            onTrim = model::trim,
+            onAddMedia = context.pickers.addMedia,
+            onTransition = { model.select(it); panel.value = Panel.Transitions },
+            onMuteTrack = model::setTrackSoundMuted,
+            onCover = { model.select(null); panel.value = Panel.Cover },
+            cover = context.coverImage,
+        ),
+    )
 }
