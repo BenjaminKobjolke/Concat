@@ -1,156 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package app.concat.editor.ui.editor
 
-import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.SystemClock
-import android.provider.OpenableColumns
+import app.concat.editor.R
 import android.util.Log
-import android.view.Surface
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.concat.editor.api.AppliedEffect
-import app.concat.editor.api.ClipBounds
 import app.concat.editor.api.ClipKind
-import app.concat.editor.api.ClipTransform
 import app.concat.editor.api.Commands
-import app.concat.editor.api.JobTracker
-import app.concat.editor.api.ProjectView
-import app.concat.editor.api.ShapeCard
-import app.concat.editor.api.TextStyleRequest
-import app.concat.editor.api.VideoSettings
-import app.concat.editor.api.errorMessage
-import app.concat.editor.api.wasCancelled
+import app.concat.editor.api.TransitionClipRequest
 import app.concat.editor.concat
-import app.concat.editor.engine.PreviewBridge
-import app.concat.editor.export.ExportPreset
-import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-fun EditorViewModel.setSpeed(speed: Double) {
-        val clip = selectedClip() ?: return
-        change("Speed") { apply(Commands.setClipSpeed(clip.id, speed)) }
-    }
-
-fun EditorViewModel.setVolume(volume: Double) {
-        val clip = selectedClip() ?: return
-        change("Volume") { apply(Commands.updateClip(clip.id, JSONObject().put("volume", volume))) }
-    }
-
-fun EditorViewModel.setOpacity(opacity: Double) {
-        val clip = selectedClip() ?: return
-        change("Opacity") { apply(Commands.updateClip(clip.id, JSONObject().put("opacity", opacity.coerceIn(0.0, 1.0)))) }
-    }
-
-fun EditorViewModel.setFades(fadeIn: Double, fadeOut: Double) {
-        val clip = selectedClip() ?: return
-        change("Fade") { apply(Commands.updateClip(clip.id, JSONObject().put("fadeIn", fadeIn).put("fadeOut", fadeOut))) }
-    }
-
-/** A crop, mask or animation patch ([ClipLook.kt]) onto the selected clip: one undo step. */
-fun EditorViewModel.setLook(label: String, patch: JSONObject) {
-        val clip = selectedClip() ?: return
-        change(label) { apply(Commands.updateClip(clip.id, patch)) }
-    }
-
-fun EditorViewModel.toggleMute() {
-        val clip = selectedClip() ?: return
-        change(if (clip.muted) "Unmute" else "Mute") { apply(Commands.updateClip(clip.id, JSONObject().put("muted", !clip.muted))) }
-    }
-
-/** The main track's own sound off or on, every clip on it in one undo step. */
-fun EditorViewModel.setTrackSoundMuted(trackId: String, muted: Boolean) {
-        val clips = _ui.value.view?.clips?.filter { it.trackId == trackId && it.kind == ClipKind.Video }.orEmpty()
-        if (clips.isEmpty()) return
-        change(if (muted) "Mute" else "Unmute") {
-            apply(Commands.batch(clips.map { Commands.updateClip(it.id, JSONObject().put("muted", muted)) }))
-        }
-    }
-
-fun EditorViewModel.flip() {
-        val clip = selectedClip() ?: return
-        change("Flip") { apply(Commands.updateClip(clip.id, JSONObject().put("flipH", !clip.flipH))) }
-    }
-
-/**
-     * A picture placed on the preview: `setClipTransform`, one undo step
-     * at the end of the gesture. Scale over the fitted size, offsets as
-     * fractions of the frame, clockwise degrees.
-     */
-fun EditorViewModel.setTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double) {
-        change("Move") { apply(Commands.setClipTransform(clipId, ClipTransform(scale, offsetX, offsetY, rotation))) }
-    }
-
-fun EditorViewModel.resetTransform() {
-        val clip = selectedClip() ?: return
-        setTransform(clip.id, 1.0, 0.0, 0.0, 0.0)
-    }
-
-/**
-     * The keyframe diamond: the selected clip's placement and opacity keyed
-     * where the playhead is, or those keys taken off when it already sits
-     * on one.
-     */
-/** The frame's shape: `project.setVideo`, the rate kept. */
-fun EditorViewModel.setAspect(width: Int, height: Int) {
-        val view = _ui.value.view ?: return
-        if (view.width == width && view.height == height) return
-        change("Aspect") { api.setVideo(path, VideoSettings(width, height, view.rateNum, view.rateDen)) }
-    }
-
-fun EditorViewModel.setBackground(background: JSONObject) {
-        val view = _ui.value.view ?: return
-        change("Background") { apply(Commands.setTimelineBackground(view.timelineId, background)) }
-    }
-
-fun EditorViewModel.rename(name: String) {
-        val clean = name.trim()
-        if (clean.isEmpty()) return
-        change("Rename") {
-            api.rename(path, clean)
-            api.get(path)
-        }
-    }
-
-/** A new title at the playhead, or the selected one restyled when [clipId] names it. */
-fun EditorViewModel.saveText(clipId: String?, content: String, fontSize: Double, color: String, fontWeight: Double? = null) {
-        if (content.isBlank()) return
-        val existing = _ui.value.view?.clip(clipId)
-        val lane = existing?.let { clip -> _ui.value.view?.tracks?.firstOrNull { it.id == clip.trackId } }
-        val captions = lane?.captions
-        change("Text") {
-            if (existing != null && lane != null && captions != null) {
-                // A caption: its words are its own, its look is the lane's,
-                // and the lane's look restyles every caption on it - one edit.
-                val words = Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(TextStyleRequest(content, fontSize, color, existing.text, fontWeight))))
-                val style = Commands.textStyle(TextStyleRequest("", fontSize, color, captions.optJSONObject("style"), fontWeight))
-                val look = JSONObject(captions.toString()).put("style", style)
-                apply(Commands.batch(listOf(words, Commands.setCaptionLook(lane.id, look))))
-            } else if (existing != null) {
-                apply(Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(TextStyleRequest(content, fontSize, color, existing.text, fontWeight)))))
-            } else {
-                val view = apply(Commands.addTextClip(_ui.value.position, Commands.textStyle(TextStyleRequest(content, fontSize, color, fontWeight = fontWeight))))
-                view.createdId?.let { id -> _ui.update { it.copy(selected = id) } }
+/** Adds a catalogue effect or filter to the selected clip, or a transition at the cut. */
+fun EditorViewModel.applyPackage(kind: String, packageId: String, name: String) {
+        if (kind == "transition") {
+            val clip = selectedClip()
+            if (clip?.kind == ClipKind.Transition) {
+                // A transition clip selected: this one in its place, at its
+                // defaults, one undo step. A transition's package is the clip.
+                edit(t(R.string.clipInspector_transition)) {
+                    val view = applyCommand(
+                        Commands.batch(
+                            listOf(
+                                Commands.removeClips(listOf(clip.id), ripple = false),
+                                Commands.addTransitionClip(TransitionClipRequest(packageId, name, clip.start, clip.duration, clip.trackId)),
+                            ),
+                        ),
+                    )
+                    view.createdId?.let { id -> updateUi { it.copy(selected = id) } }
+                    view
+                }
+                return
+            }
+            val at = clip?.start ?: ui.value.position
+            val start = (at - 0.5).coerceAtLeast(0.0)
+            edit(t(R.string.clipInspector_transition)) {
+                val view = applyCommand(Commands.addTransitionClip(TransitionClipRequest(packageId, name, start, duration = 1.0)))
+                view.createdId?.let { id -> updateUi { it.copy(selected = id) } }
                 view
+            }
+            return
+        }
+        val clip = selectedClip() ?: return say(t(R.string.phoneEditor_selectClipFirst))
+        val field = if (kind == "audio") "filters" else "videoEffects"
+        val chain = (if (kind == "audio") clip.filters else clip.videoEffects).map { it.raw }
+        edit(name) { applyCommand(Commands.setChain(clip.id, field, chain + AppliedEffect.fresh(packageId))) }
+    }
+
+/** Updates one chain link as its controls change; the newest whole chain is sent. */
+fun EditorViewModel.setLink(clipId: String, field: String, index: Int, link: JSONObject) {
+        val clip = ui.value.view?.clip(clipId) ?: return
+        // A transition's package and knobs are the clip itself, not a chain an edit replaces.
+        if (clip.kind == ClipKind.Transition) return
+        val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }.toMutableList()
+        if (index !in chain.indices) return
+        chain[index] = link
+        liveChains.trySend(Triple(clipId, field, chain))
+    }
+
+fun EditorViewModel.removeLink(clipId: String, field: String, index: Int) {
+        val clip = ui.value.view?.clip(clipId) ?: return
+        val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }.toMutableList()
+        if (index !in chain.indices) return
+        chain.removeAt(index)
+        edit(t(R.string.common_remove)) { applyCommand(Commands.setChain(clipId, field, chain)) }
+    }
+
+/** Removes several effect or filter links from one clip in a single undo step. */
+fun EditorViewModel.removeLinks(clipId: String, links: List<Pair<String, Int>>) {
+        val clip = ui.value.view?.clip(clipId) ?: return
+        if (links.isEmpty()) return
+        val commands = listOf("videoEffects", "filters").mapNotNull { field ->
+            val gone = links.filter { it.first == field }.map { it.second }.toSet()
+            if (gone.isEmpty()) return@mapNotNull null
+            val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }
+            Commands.setChain(clipId, field, chain.filterIndexed { i, _ -> i !in gone })
+        }
+        edit(t(R.string.common_remove)) { applyCommand(if (commands.size == 1) commands[0] else Commands.batch(commands)) }
+    }
+
+/** Reverses the selected clip, then switches it to the reversed copy as one edit. */
+fun EditorViewModel.reverse() {
+        val clip = selectedClip() ?: return
+        if (ui.value.reversing != null) return say(t(R.string.phoneEditor_reverseRunning))
+        updateUi { it.copy(reversing = clip.id to 0f) }
+        reverses.expect()
+        viewModelScope.launch {
+            try {
+                reverses.start(api.clipsReverse(path, clip.id))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reverses.stop()
+                updateUi { it.copy(reversing = null) }
+                say(error.message ?: t(R.string.phoneEditor_reverseNotStarted))
             }
         }
     }
 
-    // -- cover --
+fun EditorViewModel.cancelReverse() {
+        val job = reverses.job ?: return
+        viewModelScope.launch {
+            try {
+                api.reverseCancel(job)
+            } catch (error: Exception) {
+                Log.w(EditorViewModel.TAG, "reverse cancel failed", error)
+            }
+        }
+    }
+
+

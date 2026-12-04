@@ -1,203 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package app.concat.editor.ui.editor
 
-import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import androidx.annotation.StringRes
+import app.concat.editor.R
 import android.net.Uri
-import android.os.SystemClock
-import android.provider.OpenableColumns
-import android.util.Log
-import android.view.Surface
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import app.concat.editor.api.AppliedEffect
-import app.concat.editor.api.ClipBounds
 import app.concat.editor.api.ClipKind
+import app.concat.editor.api.ClipTransform
 import app.concat.editor.api.Commands
-import app.concat.editor.api.TransitionClipRequest
-import app.concat.editor.api.JobTracker
-import app.concat.editor.api.ProjectView
-import app.concat.editor.api.ShapeCard
-import app.concat.editor.api.errorMessage
-import app.concat.editor.api.wasCancelled
+import app.concat.editor.api.VideoSettings
 import app.concat.editor.concat
-import app.concat.editor.engine.PreviewBridge
-import app.concat.editor.export.ExportPreset
-import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/**
-     * A clip dragged to [start] on [target]: `moveClips`, or onto a new lane
-     * `moveClipsToNewTrack`, which makes the lane and moves the clip in one
-     * undo step.
-     */
+/** Moves a clip to [start] on [target], creating a lane when requested. */
 fun EditorViewModel.move(clipId: String, start: Double, target: LaneTarget) {
         val at = start.coerceAtLeast(0.0)
-        change("Move") {
+        edit(t(R.string.phoneEditor_move)) {
             when (target) {
-                is LaneTarget.Existing -> apply(Commands.moveClips(listOf(Triple(clipId, at, target.trackId))))
+                is LaneTarget.Existing -> applyCommand(Commands.moveClips(listOf(Triple(clipId, at, target.trackId))))
                 LaneTarget.NewTop, LaneTarget.NewBottom ->
-                    apply(Commands.moveClipsToNewTrack(listOf(clipId to at), bottom = target == LaneTarget.NewBottom))
+                    applyCommand(Commands.moveClipsToNewTrack(listOf(clipId to at), bottom = target == LaneTarget.NewBottom))
             }
         }
     }
 
-/** One end of a clip dragged by [delta] seconds: `trimClip`, the lane left as it is. */
+/** Trims one end of a clip by [delta] seconds without moving its lane. */
 fun EditorViewModel.trim(clipId: String, edge: String, delta: Double) {
-        change("Trim") { apply(Commands.trimClip(clipId, edge, delta, ripple = false)) }
+        edit(t(R.string.phoneEditor_trim)) { applyCommand(Commands.trimClip(clipId, edge, delta, ripple = false)) }
     }
-
-    // -- effects, filters, transitions --
-
-/**
-     * A package from the catalogue onto the selected clip: an effect or a
-     * filter at the end of its picture chain (`updateClip` with the whole
-     * `videoEffects`), a sound effect at the end of its sound chain
-     * (`filters`). A transition is a clip of its own, centred on the cut
-     * into the selected clip, or at the playhead with nothing selected.
-     */
-fun EditorViewModel.applyPackage(kind: String, packageId: String, name: String) {
-        if (kind == "transition") {
-            val clip = selectedClip()
-            if (clip?.kind == ClipKind.Transition) {
-                // Replace the transition clip itself so its defaults are reapplied.
-                change("Transition") {
-                    val view = apply(
-                        Commands.batch(
-                            listOf(
-                                Commands.removeClips(listOf(clip.id), ripple = false),
-                                Commands.addTransitionClip(TransitionClipRequest(packageId, name, clip.start, clip.duration, clip.trackId)),
-                            ),
-                        ),
-                    )
-                    view.createdId?.let { id -> _ui.update { it.copy(selected = id) } }
-                    view
-                }
-                return
-            }
-            val at = clip?.start ?: _ui.value.position
-            val start = (at - 0.5).coerceAtLeast(0.0)
-            change("Transition") {
-                val view = apply(Commands.addTransitionClip(TransitionClipRequest(packageId, name, start, duration = 1.0)))
-                view.createdId?.let { id -> _ui.update { it.copy(selected = id) } }
-                view
-            }
-            return
-        }
-        val clip = selectedClip() ?: return say("Select a clip first.")
-        val field = if (kind == "audio") "filters" else "videoEffects"
-        val chain = (if (kind == "audio") clip.filters else clip.videoEffects).map { it.raw }
-        change(name) { apply(Commands.setChain(clip.id, field, chain + AppliedEffect.fresh(packageId))) }
-    }
-
-fun EditorViewModel.removeLink(clipId: String, field: String, index: Int) {
-        val clip = _ui.value.view?.clip(clipId) ?: return
-        val chain = (if (field == "filters") clip.filters else clip.videoEffects).map { it.raw }.toMutableList()
-        if (index !in chain.indices) return
-        chain.removeAt(index)
-        change("Remove") { apply(Commands.setChain(clipId, field, chain)) }
-    }
-
-fun EditorViewModel.undo() = change("Undo") { api.undo(path) }
-
-fun EditorViewModel.redo() = change("Redo") { api.redo(path) }
 
 fun EditorViewModel.split() {
         val clip = selectedClip() ?: return
-        change("Split") { apply(Commands.splitClips(listOf(clip.id), _ui.value.position)) }
+        edit(t(R.string.phoneEditor_split)) { applyCommand(Commands.splitClips(listOf(clip.id), ui.value.position)) }
     }
 
 fun EditorViewModel.delete() {
         val clip = selectedClip() ?: return
-        _ui.update { it.copy(selected = null) }
-        change("Delete") { apply(Commands.removeClips(listOf(clip.id), ripple = true)) }
+        updateUi { it.copy(selected = null) }
+        edit(t(R.string.common_delete)) { applyCommand(Commands.removeClips(listOf(clip.id), ripple = true)) }
     }
 
-/**
-     * A copy of the whole clip right after it, on its lane, in one undo
-     * step: the edit model's own `duplicateClips`.
-     */
+/** Duplicates the selected clip after itself on the same lane. */
 fun EditorViewModel.duplicate() {
         val clip = selectedClip() ?: return
-        change("Duplicate") {
-            val view = apply(Commands.duplicateClips(listOf(clip.id)))
-            view.createdId?.let { id -> _ui.update { it.copy(selected = id) } }
+        edit(t(R.string.studio_duplicate)) {
+            val view = applyCommand(Commands.duplicateClips(listOf(clip.id)))
+            view.createdId?.let { id -> updateUi { it.copy(selected = id) } }
             view
         }
     }
 
-/**
-     * The picture under the playhead held for a second: `clips.freeze`, the
-     * hold left selected. The playhead has to be inside the clip.
-     */
+/** Holds the picture under the playhead for one second when it is inside the clip. */
 fun EditorViewModel.freeze() {
         val clip = selectedClip() ?: return
-        val at = _ui.value.position
-        val edge = 1.0 / (_ui.value.view?.fps ?: 30.0)
-        if (at <= clip.start + edge || at >= clip.end - edge) return say("Move the playhead inside the clip to freeze it.")
-        change("Freeze") {
+        val at = ui.value.position
+        val edge = 1.0 / (ui.value.view?.fps ?: 30.0)
+        if (at <= clip.start + edge || at >= clip.end - edge) return say(t(R.string.phoneEditor_moveInsideToFreeze))
+        edit(t(R.string.timelinePane_freeze)) {
             val view = api.clipsFreeze(path, clip.id, at)
             view.clips.firstOrNull { it.trackId == clip.trackId && kotlin.math.abs(it.start - at) < 1e-6 }
-                ?.let { hold -> _ui.update { it.copy(selected = hold.id) } }
+                ?.let { hold -> updateUi { it.copy(selected = hold.id) } }
             view
         }
     }
 
-/** A picked file in place of the selected clip's, its place, length and look kept. */
+/** Replaces the selected clip's file while keeping its placement and look. */
 fun EditorViewModel.replace(uri: Uri?) {
         val clip = selectedClip() ?: return
         if (uri == null) return
-        change("Replace") {
+        edit(t(R.string.export_replace)) {
             val file = withContext(Dispatchers.IO) { copyIn(uri) }
             api.clipsReplace(path, clip.id, file.absolutePath)
         }
     }
 
-/**
-     * The selected clip's span written backwards (`clips.reverse`, a job),
-     * then shown from the copy (`clips.useReversed`) as one undo step.
-     */
-fun EditorViewModel.reverse() {
+fun EditorViewModel.setSpeed(speed: Double) {
         val clip = selectedClip() ?: return
-        if (_ui.value.reversing != null) return say("A reverse is already running.")
-        _ui.update { it.copy(reversing = clip.id to 0f) }
-        reverses.expect()
-        actionScope.launch {
-            try {
-                reverses.start(api.clipsReverse(path, clip.id))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                reverses.stop()
-                _ui.update { it.copy(reversing = null) }
-                say(error.message ?: "The reverse did not start.")
-            }
+        edit(t(R.string.common_speed)) { applyCommand(Commands.setClipSpeed(clip.id, speed)) }
+    }
+
+fun EditorViewModel.setVolume(volume: Double) {
+        val clip = selectedClip() ?: return
+        edit(t(R.string.phoneCommon_volume)) { applyCommand(Commands.updateClip(clip.id, JSONObject().put("volume", volume))) }
+    }
+
+fun EditorViewModel.setOpacity(opacity: Double) {
+        val clip = selectedClip() ?: return
+        edit(t(R.string.common_opacity)) { applyCommand(Commands.updateClip(clip.id, JSONObject().put("opacity", opacity.coerceIn(0.0, 1.0)))) }
+    }
+
+fun EditorViewModel.setFades(fadeIn: Double, fadeOut: Double) {
+        val clip = selectedClip() ?: return
+        edit(t(R.string.motion_fade)) { applyCommand(Commands.updateClip(clip.id, JSONObject().put("fadeIn", fadeIn).put("fadeOut", fadeOut))) }
+    }
+
+/** Applies a crop, mask, or animation patch to the selected clip in one undo step. */
+fun EditorViewModel.setLook(@StringRes label: Int, patch: JSONObject) {
+        val clip = selectedClip() ?: return
+        edit(t(label)) { applyCommand(Commands.updateClip(clip.id, patch)) }
+    }
+
+fun EditorViewModel.toggleMute() {
+        val clip = selectedClip() ?: return
+        edit(t(if (clip.muted) R.string.phoneEditor_unmute else R.string.studio_mute)) { applyCommand(Commands.updateClip(clip.id, JSONObject().put("muted", !clip.muted))) }
+    }
+
+/** Mutes or unmutes the main track's sound across its video clips in one undo step. */
+fun EditorViewModel.setTrackSoundMuted(trackId: String, muted: Boolean) {
+        val clips = ui.value.view?.clips?.filter { it.trackId == trackId && it.kind == ClipKind.Video }.orEmpty()
+        if (clips.isEmpty()) return
+        edit(t(if (muted) R.string.studio_mute else R.string.phoneEditor_unmute)) {
+            applyCommand(Commands.batch(clips.map { Commands.updateClip(it.id, JSONObject().put("muted", muted)) }))
         }
     }
 
-fun EditorViewModel.cancelReverse() {
-        val job = reverses.job ?: return
-        actionScope.launch {
-            try {
-                api.reverseCancel(job)
-            } catch (error: Exception) {
-                Log.w(EditorViewModel.TAG, "reverse cancel failed", error)
+/** Makes the selected clip's media a template slot, or restores its original file. */
+fun EditorViewModel.toggleSlot() {
+        val clip = selectedClip() ?: return
+        val media = ui.value.view?.media?.firstOrNull { it.id == clip.mediaId } ?: return
+        edit(t(R.string.phoneTemplates_slot)) { applyCommand(Commands.setMediaPlaceholder(media.id, !media.placeholder)) }
+    }
+
+fun EditorViewModel.flip() {
+        val clip = selectedClip() ?: return
+        edit(t(R.string.motion_flip)) { applyCommand(Commands.updateClip(clip.id, JSONObject().put("flipH", !clip.flipH))) }
+    }
+
+/** Places a picture on the preview using frame-relative offsets and a clockwise rotation. */
+fun EditorViewModel.setTransform(clipId: String, transform: ClipTransform) {
+        edit(t(R.string.phoneEditor_move)) { applyCommand(Commands.setClipTransform(clipId, transform)) }
+    }
+
+fun EditorViewModel.resetTransform() {
+        val clip = selectedClip() ?: return
+        setTransform(clip.id, ClipTransform(1.0, 0.0, 0.0, 0.0))
+    }
+
+/** Adds or removes placement and opacity keys at the playhead. */
+fun EditorViewModel.toggleKeyframe() {
+        val clip = selectedClip() ?: return
+        if (clip.duration <= 0) return
+        val at = ((ui.value.position - clip.start) / clip.duration).coerceIn(0.0, 1.0)
+        val tolerance = 0.5 / ((ui.value.view?.fps ?: 30.0) * clip.duration)
+        val properties = listOf(
+            "scale" to clip.scale, "offsetX" to clip.offsetX, "offsetY" to clip.offsetY,
+            "rotation" to clip.rotation, "opacity" to clip.opacity,
+        )
+        if (clip.keyedAt(at, tolerance)) {
+            val commands = clip.keys.flatMap { (property, ats) ->
+                ats.filter { kotlin.math.abs(it - at) <= tolerance }.map { Commands.clearClipKey(clip.id, property, it) }
             }
+            edit(t(R.string.phoneEditor_keyframe)) { applyCommand(Commands.batch(commands)) }
+        } else {
+            edit(t(R.string.phoneEditor_keyframe)) { applyCommand(Commands.batch(properties.map { (name, value) -> Commands.setClipKey(clip.id, name, at, value) })) }
         }
     }
+
+/** Changes the frame shape while keeping the project's rate. */
+fun EditorViewModel.setAspect(width: Int, height: Int) {
+        val view = ui.value.view ?: return
+        if (view.width == width && view.height == height) return
+        edit(t(R.string.phoneEditor_aspect)) { api.setVideo(path, VideoSettings(width, height, view.rateNum, view.rateDen)) }
+    }
+
+fun EditorViewModel.setBackground(background: JSONObject) {
+        val view = ui.value.view ?: return
+        edit(t(R.string.clipInspector_background)) { applyCommand(Commands.setTimelineBackground(view.timelineId, background)) }
+    }
+
+fun EditorViewModel.rename(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        edit(t(R.string.phoneCommon_rename)) {
+            api.rename(path, clean)
+            api.get(path)
+        }
+    }
+
+/** Selects the clip at the playhead, optionally limited to [trackId]. */
+fun EditorViewModel.selectAtPlayhead(trackId: String?) {
+        val view = ui.value.view ?: return
+        val at = ui.value.position
+        val clip = view.clips.firstOrNull { (trackId == null || it.trackId == trackId) && at >= it.start && at < it.end }
+            ?: view.clips.filter { trackId == null || it.trackId == trackId }.minByOrNull { kotlin.math.abs(it.start - at) }
+        select(clip?.id)
+    }
+
+
