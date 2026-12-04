@@ -61,6 +61,27 @@ class ModelTest {
     }
 
     @Test(timeout = 30_000)
+    fun projectViewKeepsNullableValuesFromJson() {
+        val view = ProjectView.from(
+            TestJsonObject(
+                mapOf(
+                    "project" to TestJsonObject(
+                        mapOf(
+                            "media" to TestJsonArray(
+                                listOf(TestJsonObject(mapOf("id" to "image", "path" to "image.png"))),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertNull(view.createdId)
+        assertNull(view.cover)
+        assertNull(view.media.single().duration)
+    }
+
+    @Test(timeout = 30_000)
     fun projectViewLookupAndJsonArrayConversionKeepTheirCurrentBehavior() {
         val clip = Clip("clip", "track", "media", "Clip", ClipKind.Video, 1.0, 2.0, 0.0, 1.0, 1.0, null)
         val media = MediaItem("media", "video.mp4", "Video", "video", 8.0)
