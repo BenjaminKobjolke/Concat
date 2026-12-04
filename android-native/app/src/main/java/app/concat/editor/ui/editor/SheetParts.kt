@@ -66,14 +66,16 @@ fun ModelFacts(model: ModelInfo) {
     if (model.englishOnly) Text(stringResource(R.string.phoneSheetParts_englishOnly), color = Palette.muted, fontSize = 11.sp)
 }
 
+data class ModelPickerActions(val onSelect: (ModelInfo) -> Unit, val onDownload: (ModelInfo) -> Unit)
+
 @Composable
 fun ModelPicker(
     models: List<ModelInfo>,
     selected: String?,
     downloads: Map<String, ModelDownload>,
-    onSelect: (ModelInfo) -> Unit,
-    onDownload: (ModelInfo) -> Unit,
+    actions: ModelPickerActions,
 ) {
+    val (onSelect, onDownload) = actions
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (models.isEmpty()) SectionLabel(stringResource(R.string.phoneSheetParts_noModels))
         for (model in models) {
@@ -99,7 +101,7 @@ fun ModelPicker(
                             fontSize = 12.sp,
                         )
                         !model.downloaded -> OutlinedButton(onClick = { onDownload(model) }) { Text(stringResource(R.string.settings_download)) }
-                        picked -> app.concat.editor.ui.components.ConcatIcon(app.concat.editor.ui.icons.ConcatIcons.Check, tint = Palette.accent, size = 20.dp)
+                        picked -> app.concat.editor.ui.components.ConcatIcon(app.concat.editor.ui.icons.ConcatIcons.Check, app.concat.editor.ui.components.IconAppearance(tint = Palette.accent, size = 20.dp))
                     }
                 }
                 if (downloading != null) {

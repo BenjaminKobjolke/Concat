@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.concat.editor.R
 import app.concat.editor.api.CaptionSegment
+import app.concat.editor.api.CaptionsPlaceRequest
 import app.concat.editor.api.CaptionStyleCard
 import app.concat.editor.api.Clip
 import app.concat.editor.api.JobTracker
@@ -227,7 +228,9 @@ class CaptionsViewModel(application: Application, private val path: String) : An
         val clip = now.clipId ?: return
         val segments = now.segments.filter { it.text.isNotBlank() }
         if (segments.isEmpty()) return
-        editor.edit(t(R.string.captions_captions)) { api.captionsPlace(path, clip, segments, "bottom", "medium", now.style, captionLayout(now.layout)) }
+        editor.edit(t(R.string.captions_captions)) {
+            api.captionsPlace(CaptionsPlaceRequest(path, clip, segments, "bottom", "medium"), now.style, captionLayout(now.layout))
+        }
         _ui.update { it.copy(step = CaptionsStep.Setup, segments = emptyList()) }
         done()
     }
@@ -282,7 +285,7 @@ fun CaptionsSheet(captions: CaptionsViewModel, editor: EditorViewModel, preferCl
                         }, captions::chooseClip)
                     }
                     SectionLabel(stringResource(R.string.phoneCaptions_speechModel))
-                    ModelPicker(models.info.transcribers, ui.model, models.downloads, { captions.chooseModel(it.id) }, store::download)
+                    ModelPicker(models.info.transcribers, ui.model, models.downloads, ModelPickerActions({ captions.chooseModel(it.id) }, store::download))
                     val englishOnly = models.info.transcribers.firstOrNull { it.id == ui.model }?.englishOnly == true
                     if (!englishOnly) {
                         SectionLabel(stringResource(R.string.common_language))

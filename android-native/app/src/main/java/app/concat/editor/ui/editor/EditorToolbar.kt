@@ -278,24 +278,45 @@ private fun visualClipTools(selection: ToolSelection, actions: ToolActions, open
 
 @Composable
 private fun mediaClipTools(selected: Clip, actions: ToolActions): List<Tool> = buildList {
-    val model = actions.model
     val picture = selected.kind == ClipKind.Video || selected.kind == ClipKind.Image
     val audio = selected.kind == ClipKind.Audio
-    if (selected.kind == ClipKind.Video || audio) {
-        val running = actions.reversing
-        add(
-            if (running?.first == selected.id) Tool(ConcatIcons.Reverse, stringResource(R.string.phoneEditor_reversing, (running.second * 100).toInt()), active = true, onClick = model::cancelReverse)
-            else Tool(ConcatIcons.Reverse, stringResource(R.string.common_reverse), enabled = running == null, onClick = model::reverse),
-        )
-    }
-    if (picture || audio) add(Tool(ConcatIcons.Import, stringResource(R.string.export_replace)) { actions.replace(audio) })
+    reverseTool(selected, actions)?.let(::add)
     if (picture || audio) {
-        val slot = actions.view?.media?.firstOrNull { it.id == selected.mediaId }?.placeholder == true
-        add(Tool(ConcatIcons.Slot, stringResource(R.string.phoneTemplates_slot), active = slot, onClick = model::toggleSlot))
+        add(Tool(ConcatIcons.Import, stringResource(R.string.export_replace)) { actions.replace(audio) })
+        add(slotTool(selected, actions))
     }
-    if (selected.kind == ClipKind.Video) add(Tool(if (selected.muted) ConcatIcons.VolumeOff else ConcatIcons.Volume, stringResource(if (selected.muted) R.string.phoneEditor_unmute else R.string.studio_mute), onClick = model::toggleMute))
+    if (selected.kind == ClipKind.Video) add(muteTool(selected, actions.model))
+    if (selected.placeable) add(resetTransformTool(selected, actions.model))
+}
+
+@Composable
+private fun reverseTool(selected: Clip, actions: ToolActions): Tool? {
+    if (selected.kind != ClipKind.Video && selected.kind != ClipKind.Audio) return null
+    val running = actions.reversing
+    return if (running?.first == selected.id) {
+        Tool(ConcatIcons.Reverse, stringResource(R.string.phoneEditor_reversing, (running.second * 100).toInt()), active = true, onClick = actions.model::cancelReverse)
+    } else {
+        Tool(ConcatIcons.Reverse, stringResource(R.string.common_reverse), enabled = running == null, onClick = actions.model::reverse)
+    }
+}
+
+@Composable
+private fun slotTool(selected: Clip, actions: ToolActions): Tool {
+    val slot = actions.view?.media?.firstOrNull { it.id == selected.mediaId }?.placeholder == true
+    return Tool(ConcatIcons.Slot, stringResource(R.string.phoneTemplates_slot), active = slot, onClick = actions.model::toggleSlot)
+}
+
+@Composable
+private fun muteTool(selected: Clip, model: EditorViewModel) = Tool(
+    if (selected.muted) ConcatIcons.VolumeOff else ConcatIcons.Volume,
+    stringResource(if (selected.muted) R.string.phoneEditor_unmute else R.string.studio_mute),
+    onClick = model::toggleMute,
+)
+
+@Composable
+private fun resetTransformTool(selected: Clip, model: EditorViewModel): Tool {
     val moved = selected.scale != 1.0 || selected.offsetX != 0.0 || selected.offsetY != 0.0 || selected.rotation != 0.0
-    if (selected.placeable) add(Tool(ConcatIcons.Reset, stringResource(R.string.phoneCommon_reset), enabled = moved, onClick = model::resetTransform))
+    return Tool(ConcatIcons.Reset, stringResource(R.string.phoneCommon_reset), enabled = moved, onClick = model::resetTransform)
 }
 
 @Composable

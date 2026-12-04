@@ -42,11 +42,11 @@ internal fun EditorPanelContent(panel: Panel?, room: Dp, context: EditorPanelCon
             Panel.Crop -> selected?.let { CropPanel(it, { patch -> model.setLook(R.string.clipInspector_crop, patch) }, close) }
             Panel.Mask -> selected?.let { MaskPanel(it, { patch -> model.setLook(R.string.mask_title, patch) }, close) }
             Panel.Animation -> selected?.let { AnimationPanel(it, { patch -> model.setLook(R.string.phoneClipLook_animation, patch) }, close) }
-            Panel.TextNew -> TextPanel(null, { c, s, col, wt -> model.saveText(null, c, s, col, wt) }, close)
+            Panel.TextNew -> TextPanel(null, model::saveText, close)
             Panel.TextEdit -> selected?.let { clip ->
                 TextPanel(
                     clip,
-                    { c, s, col, wt -> model.saveText(clip.id, c, s, col, wt) },
+                    model::saveText,
                     close,
                     caption = view?.tracks?.firstOrNull { it.id == clip.trackId }?.captions != null,
                 )

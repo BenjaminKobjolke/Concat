@@ -54,13 +54,8 @@ import app.concat.editor.ui.theme.Spacing
 
 /** One of the desktop's glyphs, tinted. */
 @Composable
-fun ConcatIcon(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = ConcatColors.fg, size: Dp = 22.dp, label: String? = null) {
-    Icon(icon, contentDescription = label, tint = tint, modifier = modifier.size(size))
-}
-
-@Composable
-fun ConcatIcon(icon: ImageVector, appearance: IconAppearance, modifier: Modifier = Modifier) {
-    ConcatIcon(icon, modifier, appearance.tint, appearance.size, appearance.label)
+fun ConcatIcon(icon: ImageVector, appearance: IconAppearance = IconAppearance(), modifier: Modifier = Modifier) {
+    Icon(icon, contentDescription = appearance.label, tint = appearance.tint, modifier = modifier.size(appearance.size))
 }
 
 /** A round icon button: 40dp to touch, the glyph at 22. */
@@ -78,19 +73,13 @@ fun IconAction(
             .clickable(enabled = options.enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .alpha(if (options.enabled) 1f else 0.35f),
         contentAlignment = Alignment.Center,
-    ) { ConcatIcon(icon, tint = options.tint, size = options.size, label = label) }
+    ) { ConcatIcon(icon, IconAppearance(options.tint, options.size, label)) }
 }
 
 /** The primary action: solid lime, dark ink. */
 @Composable
-fun AccentButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-    height: Dp = 40.dp,
-) {
+fun AccentButton(text: String, onClick: () -> Unit, options: AccentButtonOptions = AccentButtonOptions()) {
+    val (modifier, enabled, icon, height) = options
     Row(
         modifier
             .height(height)
@@ -103,7 +92,7 @@ fun AccentButton(
     ) {
         val ink = if (enabled) ConcatColors.onAccent else ConcatColors.fgDim
         if (icon != null) {
-            ConcatIcon(icon, tint = ink, size = 18.dp)
+            ConcatIcon(icon, IconAppearance(tint = ink, size = 18.dp))
             Spacer(Modifier.width(Spacing.xs + 2.dp))
         }
         Text(text, style = ConcatType.label.copy(fontSize = 14.sp), color = ink, maxLines = 1)
@@ -112,7 +101,8 @@ fun AccentButton(
 
 /** A quiet action: raised surface, light text. */
 @Composable
-fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, height: Dp = 40.dp) {
+fun GhostButton(text: String, onClick: () -> Unit, options: GhostButtonOptions = GhostButtonOptions()) {
+    val (modifier, enabled, icon, height) = options
     Row(
         modifier
             .height(height)
@@ -125,7 +115,7 @@ fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            ConcatIcon(icon, tint = ConcatColors.fg, size = 18.dp)
+            ConcatIcon(icon, IconAppearance(size = 18.dp))
             Spacer(Modifier.width(Spacing.xs + 2.dp))
         }
         Text(text, style = ConcatType.label.copy(fontSize = 14.sp), color = ConcatColors.fg, maxLines = 1)
@@ -134,7 +124,8 @@ fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 
 /** A choice among a few: lime outline and text when picked. */
 @Composable
-fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, options: ChoiceChipOptions = ChoiceChipOptions()) {
+    val (modifier, enabled) = options
     val shape = RoundedCornerShape(16.dp)
     Box(
         modifier
@@ -224,7 +215,7 @@ fun ToolPanel(
                     Modifier.padding(end = Spacing.xs).size(34.dp).clip(CircleShape).background(ConcatColors.accent)
                         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.phoneCommon_done), onClick = options.onConfirm),
                     contentAlignment = Alignment.Center,
-                ) { ConcatIcon(ConcatIcons.Check, tint = ConcatColors.onAccent, size = 20.dp, label = stringResource(R.string.phoneCommon_done)) }
+                ) { ConcatIcon(ConcatIcons.Check, IconAppearance(tint = ConcatColors.onAccent, size = 20.dp, label = stringResource(R.string.phoneCommon_done))) }
             }
         }
         // Weighted, so a body taller than the room left scrolls (or clips)
@@ -242,15 +233,8 @@ fun ToolPanel(
 
 /** One tool of the bottom toolbar: the glyph over its 11sp label. */
 @Composable
-fun ToolButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    enabled: Boolean = true,
-    width: Dp = 64.dp,
-) {
+fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit, options: ToolButtonOptions = ToolButtonOptions()) {
+    val (modifier, active, enabled, width) = options
     Column(
         modifier
             .widthIn(min = width)
@@ -268,7 +252,7 @@ fun ToolButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        ConcatIcon(icon, tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
+        ConcatIcon(icon, IconAppearance(tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp))
         Spacer(Modifier.height(6.dp))
         Text(
             label,

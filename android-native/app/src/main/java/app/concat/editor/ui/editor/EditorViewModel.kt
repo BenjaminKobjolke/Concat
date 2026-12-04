@@ -17,9 +17,12 @@ import androidx.lifecycle.viewModelScope
 import app.concat.editor.api.AppliedEffect
 import app.concat.editor.api.ClipBounds
 import app.concat.editor.api.ClipKind
+import app.concat.editor.api.ClipTransform
 import app.concat.editor.api.Commands
 import app.concat.editor.api.JobTracker
 import app.concat.editor.api.ProjectView
+import app.concat.editor.api.TextSaveRequest
+import app.concat.editor.api.VideoSettings
 import app.concat.editor.api.ShapeCard
 import app.concat.editor.api.errorMessage
 import app.concat.editor.api.wasCancelled
@@ -27,6 +30,7 @@ import app.concat.editor.concat
 import app.concat.editor.copyPickedFile
 import app.concat.editor.engine.PreviewBridge
 import app.concat.editor.export.ExportChoice
+import app.concat.editor.export.ExportStartRequest
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -547,13 +551,13 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
      * at the end of the gesture. Scale over the fitted size, offsets as
      * fractions of the frame, clockwise degrees.
      */
-    fun setTransform(clipId: String, scale: Double, offsetX: Double, offsetY: Double, rotation: Double) {
-        change(t(R.string.phoneEditor_move)) { apply(Commands.setClipTransform(clipId, scale, offsetX, offsetY, rotation)) }
+    fun setTransform(clipId: String, transform: ClipTransform) {
+        change(t(R.string.phoneEditor_move)) { apply(Commands.setClipTransform(clipId, transform)) }
     }
 
     fun resetTransform() {
         val clip = selectedClip() ?: return
-        setTransform(clip.id, 1.0, 0.0, 0.0, 0.0)
+        setTransform(clip.id, ClipTransform(1.0, 0.0, 0.0, 0.0))
     }
 
     /**
@@ -584,7 +588,7 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     fun setAspect(width: Int, height: Int) {
         val view = _ui.value.view ?: return
         if (view.width == width && view.height == height) return
-        change(t(R.string.phoneEditor_aspect)) { api.setVideo(path, width, height, view.rateNum, view.rateDen) }
+        change(t(R.string.phoneEditor_aspect)) { api.setVideo(path, VideoSettings(width, height, view.rateNum, view.rateDen)) }
     }
 
     fun setBackground(background: JSONObject) {
@@ -611,7 +615,8 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     }
 
     /** A new title at the playhead, or the selected one restyled when [clipId] names it. */
-    fun saveText(clipId: String?, content: String, fontSize: Double, color: String, fontWeight: Double? = null) {
+    fun saveText(request: TextSaveRequest) {
+        val (clipId, content, fontSize, color, fontWeight) = request
         if (content.isBlank()) return
         val existing = _ui.value.view?.clip(clipId)
         val lane = existing?.let { clip -> _ui.value.view?.tracks?.firstOrNull { it.id == clip.trackId } }
@@ -738,7 +743,7 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
             } catch (error: Exception) {
                 Log.w(TAG, "save before export failed", error)
             }
-            exports.start(path, view.name.ifBlank { "Concat" }, view.width, view.height, choice)
+            exports.start(ExportStartRequest(path, view.name.ifBlank { "Concat" }, view.width, view.height, choice))
                 .onFailure { say(it.message ?: t(R.string.phoneEditor_exportNotStarted)) }
         }
     }

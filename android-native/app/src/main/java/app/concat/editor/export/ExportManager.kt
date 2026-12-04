@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.concat.editor.api.ApiEvent
 import app.concat.editor.api.ConcatApi
+import app.concat.editor.api.ExportRunRequest
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,8 @@ data class ExportChoice(val shortSide: Int, val fps: Int?, val quality: ExportQu
         return ((videoBits + audioBits) / 8).toLong()
     }
 }
+
+data class ExportStartRequest(val path: String, val title: String, val width: Int, val height: Int, val choice: ExportChoice)
 
 /** The short sides the sheet offers, and the names it gives them. */
 val EXPORT_SIDES = listOf(480 to "480p", 720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to "4K")
@@ -113,7 +116,8 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
         }
 
     /** Starts rendering [path] as [choice] says; the frame keeps the timeline's shape. */
-    suspend fun start(path: String, title: String, width: Int, height: Int, choice: ExportChoice): Result<Unit> {
+    suspend fun start(request: ExportStartRequest): Result<Unit> {
+        val (path, title, width, height, choice) = request
         if (_state.value is ExportState.Running) return Result.failure(IllegalStateException(context.getString(R.string.phoneExport_alreadyRunning)))
         val (w, h) = sized(width, height, choice.shortSide)
         lastChoice = choice
@@ -121,7 +125,7 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
         val safe = title.replace(Regex("[^A-Za-z0-9 _-]"), "_").ifBlank { "Concat" }
         val output = File(dir, "$safe-${System.currentTimeMillis()}.mp4")
         return try {
-            val job = api.exportRun(path, output.absolutePath, w, h, choice.quality.crf, choice.quality.preset, choice.fps)
+            val job = api.exportRun(ExportRunRequest(path, output.absolutePath, w, h, choice.quality.crf, choice.quality.preset, choice.fps))
             val caught = synchronized(this) {
                 _state.value = ExportState.Running(job, title, "starting", 0f)
                 early.remove(job)

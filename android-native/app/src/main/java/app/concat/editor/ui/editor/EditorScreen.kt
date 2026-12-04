@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.concat.editor.api.ProjectView
 import app.concat.editor.concat
 import app.concat.editor.ui.icons.ConcatIcons
 import app.concat.editor.ui.components.ConcatIcon
@@ -93,31 +94,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: String? = null) {
     val application = LocalContext.current.applicationContext as Application
-    val model: EditorViewModel = viewModel(
-        key = "$path#$session",
-        factory = viewModelFactory { initializer { EditorViewModel(application, path) } },
-    )
-    // The panels' own models, one each per open project: their jobs outlive the panel.
-    val captions: CaptionsViewModel = viewModel(
-        key = "$path#$session#captions",
-        factory = viewModelFactory { initializer { CaptionsViewModel(application, path) } },
-    )
-    val speech: SpeechViewModel = viewModel(
-        key = "$path#$session#speech",
-        factory = viewModelFactory { initializer { SpeechViewModel(application, path) } },
-    )
-    val voiceover: VoiceoverViewModel = viewModel(
-        key = "$path#$session#voiceover",
-        factory = viewModelFactory { initializer { VoiceoverViewModel(application) } },
-    )
-    val catalogue: CatalogueViewModel = viewModel(
-        key = "catalogue",
-        factory = viewModelFactory { initializer { CatalogueViewModel(application) } },
-    )
+    val models = rememberEditorModels(application, path, session)
+    val (model, captions, speech, voiceover, catalogue) = models
     val ui by model.ui.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val menuState = remember { mutableStateOf(Menu.Root) }
-    var menu by menuState
     val panelState = remember {
         mutableStateOf(
             when (startTool) {
@@ -134,53 +115,15 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
     val exportingState = remember { mutableStateOf(false) }
     val renamingState = remember { mutableStateOf(false) }
     val fullscreenState = remember { mutableStateOf(false) }
-    var fullscreen by fullscreenState
     val inlineEditState = remember { mutableStateOf<String?>(null) }
-    var inlineEdit by inlineEditState
 
-    // Pause when the app is covered; save when it is no longer seen.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, model) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> model.pause()
-                Lifecycle.Event.ON_STOP -> model.save()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-    BackHandler {
-        when {
-            inlineEdit != null -> inlineEdit = null
-            fullscreen -> fullscreen = false
-            panel != null -> panel = null
-            ui.selected != null -> model.select(null)
-            menu != Menu.Root -> menu = Menu.Root
-            else -> model.close(onClosed)
-        }
-    }
+    EditorLifecycleEffects(model)
+    EditorBackHandler(EditorBackHandlerState(model, onClosed, inlineEditState, fullscreenState, panelState, ui, menuState))
 
     val pickers = rememberEditorPickers(model)
 
     val view = ui.view
-    // Opened for captions on a project with nothing in it to caption (the
-    // home's Auto captions): the video is asked for first, then the
-    // captions open on it. Cancelling the pick still opens the captions.
-    var askedForVideo by remember { mutableStateOf(startTool != "captions") }
-    val pickForCaptions = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) model.import(listOf(uri), audio = false)
-        panel = Panel.Captions
-    }
-    LaunchedEffect(view != null) {
-        if (askedForVideo || view == null) return@LaunchedEffect
-        askedForVideo = true
-        if (view.clips.none { it.kind.hasSound }) {
-            panel = null
-            pickForCaptions.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-        }
-    }
+    EditorCaptionAutoOpen(startTool, view, model, panelState)
     val coverImage = remember(ui.cover) { ui.cover?.asImageBitmap() }
     val selected = view?.clip(ui.selected)
     val mainTrackId = view?.let { v -> v.tracks.getOrNull(mainTrackIndex(v))?.id }
@@ -218,6 +161,81 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
         pickers = pickers,
     )
     EditorScreenContent(context, WindowInsets.isImeVisible)
+}
+
+private data class EditorModels(
+    val editor: EditorViewModel,
+    val captions: CaptionsViewModel,
+    val speech: SpeechViewModel,
+    val voiceover: VoiceoverViewModel,
+    val catalogue: CatalogueViewModel,
+)
+
+@Composable
+private fun rememberEditorModels(application: Application, path: String, session: Int) = EditorModels(
+    editor = viewModel(key = "$path#$session", factory = viewModelFactory { initializer { EditorViewModel(application, path) } }),
+    captions = viewModel(key = "$path#$session#captions", factory = viewModelFactory { initializer { CaptionsViewModel(application, path) } }),
+    speech = viewModel(key = "$path#$session#speech", factory = viewModelFactory { initializer { SpeechViewModel(application, path) } }),
+    voiceover = viewModel(key = "$path#$session#voiceover", factory = viewModelFactory { initializer { VoiceoverViewModel(application) } }),
+    catalogue = viewModel(key = "catalogue", factory = viewModelFactory { initializer { CatalogueViewModel(application) } }),
+)
+
+@Composable
+private fun EditorLifecycleEffects(model: EditorViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> model.pause()
+                Lifecycle.Event.ON_STOP -> model.save()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
+
+@Composable
+private fun EditorBackHandler(state: EditorBackHandlerState) {
+    val (model, onClosed, inlineEdit, fullscreen, panel, ui, menu) = state
+    BackHandler {
+        when {
+            inlineEdit.value != null -> inlineEdit.value = null
+            fullscreen.value -> fullscreen.value = false
+            panel.value != null -> panel.value = null
+            ui.selected != null -> model.select(null)
+            menu.value != Menu.Root -> menu.value = Menu.Root
+            else -> model.close(onClosed)
+        }
+    }
+}
+
+private data class EditorBackHandlerState(
+    val model: EditorViewModel,
+    val onClosed: () -> Unit,
+    val inlineEdit: androidx.compose.runtime.MutableState<String?>,
+    val fullscreen: androidx.compose.runtime.MutableState<Boolean>,
+    val panel: androidx.compose.runtime.MutableState<Panel?>,
+    val ui: EditorUi,
+    val menu: androidx.compose.runtime.MutableState<Menu>,
+)
+
+@Composable
+private fun EditorCaptionAutoOpen(startTool: String?, view: ProjectView?, model: EditorViewModel, panel: androidx.compose.runtime.MutableState<Panel?>) {
+    var askedForVideo by remember { mutableStateOf(startTool != "captions") }
+    val pickForCaptions = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) model.import(listOf(uri), audio = false)
+        panel.value = Panel.Captions
+    }
+    LaunchedEffect(view != null) {
+        if (askedForVideo || view == null) return@LaunchedEffect
+        askedForVideo = true
+        if (view.clips.none { it.kind.hasSound }) {
+            panel.value = null
+            pickForCaptions.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        }
+    }
 }
 
 @Composable

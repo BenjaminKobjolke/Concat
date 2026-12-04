@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.concat.editor.api.ProjectView
+import app.concat.editor.api.ClipTransform
+import app.concat.editor.api.TextSaveRequest
 
 internal data class EditorPreviewContext(
     val view: ProjectView?,
@@ -56,7 +58,7 @@ internal fun EditorPreviewArea(context: EditorPreviewContext) {
                     ),
                     actions = PreviewOverlayActions(
                         onSelect = context.onSelect,
-                        onCommit = { id, p -> model.setTransform(id, p.scale, p.offsetX, p.offsetY, p.rotation) },
+                        onCommit = { id, p -> model.setTransform(id, ClipTransform(p.scale, p.offsetX, p.offsetY, p.rotation)) },
                         onEditText = {
                             model.pause()
                             context.onInlineEdit(it)
@@ -68,9 +70,7 @@ internal fun EditorPreviewArea(context: EditorPreviewContext) {
                         InlineTextEditor(clip, w, h, onDone = { content ->
                             val style = clip.text
                             model.saveText(
-                                clip.id, content,
-                                style?.optDouble("fontSize", 0.07) ?: 0.07,
-                                style?.optString("color", "#ffffff") ?: "#ffffff",
+                                TextSaveRequest(clip.id, content, style?.optDouble("fontSize", 0.07) ?: 0.07, style?.optString("color", "#ffffff") ?: "#ffffff"),
                             )
                             context.onInlineEdit(null)
                         })

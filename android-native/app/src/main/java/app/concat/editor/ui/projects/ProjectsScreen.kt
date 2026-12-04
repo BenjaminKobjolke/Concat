@@ -65,6 +65,7 @@ import app.concat.editor.ui.components.ChoiceChip
 import app.concat.editor.ui.components.ConcatIcon
 import app.concat.editor.ui.components.IconAction
 import app.concat.editor.ui.components.IconActionOptions
+import app.concat.editor.ui.components.IconAppearance
 import app.concat.editor.ui.icons.ConcatIcons
 import app.concat.editor.ui.secondsLabel
 import app.concat.editor.ui.theme.ConcatColors
@@ -218,7 +219,7 @@ private fun NewProjectCard(onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(horizontal = Spacing.xl), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(ConcatColors.accent), contentAlignment = Alignment.Center) {
-                ConcatIcon(ConcatIcons.Plus, tint = ConcatColors.onAccent, size = 28.dp)
+                ConcatIcon(ConcatIcons.Plus, IconAppearance(tint = ConcatColors.onAccent, size = 28.dp))
             }
             Spacer(Modifier.width(Spacing.lg))
             Column {
@@ -239,7 +240,7 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, no
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(ConcatColors.raised), contentAlignment = Alignment.Center) {
-                ConcatIcon(icon, tint = if (enabled) ConcatColors.accent else ConcatColors.fgDim, size = 18.dp)
+                ConcatIcon(icon, IconAppearance(tint = if (enabled) ConcatColors.accent else ConcatColors.fgDim, size = 18.dp))
             }
             Spacer(Modifier.weight(1f))
             if (note != null) {
@@ -264,7 +265,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
                 Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(Radii.md)).background(ConcatColors.launchField).padding(horizontal = Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ConcatIcon(ConcatIcons.Search, tint = ConcatColors.fgDim, size = 18.dp)
+                ConcatIcon(ConcatIcons.Search, IconAppearance(tint = ConcatColors.fgDim, size = 18.dp))
                 Spacer(Modifier.width(Spacing.sm))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text(stringResource(R.string.start_searchProjects), style = ConcatType.body, color = ConcatColors.fgDim)
@@ -298,7 +299,7 @@ private fun ProjectTile(card: ProjectCard, onOpen: () -> Unit, onRename: () -> U
                 Box(
                     Modifier.fillMaxSize().background(ConcatColors.launchRaised),
                     contentAlignment = Alignment.Center,
-                ) { ConcatIcon(ConcatIcons.Film, tint = Color.White.copy(alpha = 0.5f), size = 28.dp) }
+                ) { ConcatIcon(ConcatIcons.Film, IconAppearance(tint = Color.White.copy(alpha = 0.5f), size = 28.dp)) }
             }
             card.duration?.let {
                 Text(
@@ -319,19 +320,19 @@ private fun ProjectTile(card: ProjectCard, onOpen: () -> Unit, onRename: () -> U
             Box(Modifier.align(Alignment.TopEnd)) {
                 IconAction(ConcatIcons.More, stringResource(R.string.trackHeader_more), { menu = true }, options = IconActionOptions(tint = Color.White, size = 18.dp, box = 36.dp))
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ConcatColors.launchRaised) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.phoneCommon_rename)) }, leadingIcon = { ConcatIcon(ConcatIcons.TextMark, size = 18.dp) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.phoneCommon_rename)) }, leadingIcon = { ConcatIcon(ConcatIcons.TextMark, IconAppearance(size = 18.dp)) }, onClick = {
                         menu = false
                         onRename()
                     })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_duplicate)) }, leadingIcon = { ConcatIcon(ConcatIcons.Copy, size = 18.dp) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_duplicate)) }, leadingIcon = { ConcatIcon(ConcatIcons.Copy, IconAppearance(size = 18.dp)) }, onClick = {
                         menu = false
                         onDuplicate()
                     })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.phoneTemplates_saveAs)) }, leadingIcon = { ConcatIcon(ConcatIcons.Slot, size = 18.dp) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.phoneTemplates_saveAs)) }, leadingIcon = { ConcatIcon(ConcatIcons.Slot, IconAppearance(size = 18.dp)) }, onClick = {
                         menu = false
                         onSaveTemplate()
                     })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = ConcatColors.danger) }, leadingIcon = { ConcatIcon(ConcatIcons.Trash, tint = ConcatColors.danger, size = 18.dp) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = ConcatColors.danger) }, leadingIcon = { ConcatIcon(ConcatIcons.Trash, IconAppearance(tint = ConcatColors.danger, size = 18.dp)) }, onClick = {
                         menu = false
                         onDelete()
                     })

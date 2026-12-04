@@ -126,7 +126,8 @@ fun Shelf.kinds(clip: Clip?): List<String> = when (this) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CatalogueSheet(shelf: Shelf, catalogue: CatalogueViewModel, editor: EditorViewModel, adjustFirst: Boolean, onDismiss: () -> Unit) {
+fun CatalogueSheet(context: CatalogueSheetContext) {
+    val (shelf, catalogue, editor, adjustFirst, onDismiss) = context
     val state by catalogue.ui.collectAsStateWithLifecycle()
     val editorUi by editor.ui.collectAsStateWithLifecycle()
     val clip = editorUi.view?.clip(editorUi.selected)
@@ -192,6 +193,14 @@ fun CatalogueSheet(shelf: Shelf, catalogue: CatalogueViewModel, editor: EditorVi
     }
 }
 
+internal data class CatalogueSheetContext(
+    val shelf: Shelf,
+    val catalogue: CatalogueViewModel,
+    val editor: EditorViewModel,
+    val adjustFirst: Boolean,
+    val onDismiss: () -> Unit,
+)
+
 @Composable
 private fun PackageTile(pkg: PackageInfo, enabled: Boolean, onClick: () -> Unit) {
     val hue = (pkg.id.hashCode() and 0xff) * 360f / 256f
@@ -237,13 +246,24 @@ private fun AdjustChain(clip: Clip?, kinds: List<String>, catalogue: CatalogueVi
     }
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(links, key = { "${clip.id}/${it.first}/${it.second}/${it.third.id}" }) { (field, index, link) ->
-            LinkCard(clip, field, index, link, catalogue.find(link.id), editor, removable = clip.kind != ClipKind.Transition)
+            LinkCard(LinkCardState(clip, field, index, link, catalogue.find(link.id), editor, removable = clip.kind != ClipKind.Transition))
         }
     }
 }
 
+private data class LinkCardState(
+    val clip: Clip,
+    val field: String,
+    val index: Int,
+    val link: AppliedEffect,
+    val pkg: PackageInfo?,
+    val editor: EditorViewModel,
+    val removable: Boolean,
+)
+
 @Composable
-private fun LinkCard(clip: Clip, field: String, index: Int, link: AppliedEffect, pkg: PackageInfo?, editor: EditorViewModel, removable: Boolean) {
+private fun LinkCard(state: LinkCardState) {
+    val (clip, field, index, link, pkg, editor, removable) = state
     // The sheet's own copy of the knobs, so a drag is not pulled back by replies still on their way.
     val values = remember(clip.id, field, index, link.id) {
         mutableStateMapOf<String, Double>().apply { putAll(link.params) }

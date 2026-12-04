@@ -52,9 +52,11 @@ import app.concat.editor.api.Clip
 import app.concat.editor.api.ClipKind
 import app.concat.editor.api.PackageInfo
 import app.concat.editor.api.ProjectView
+import app.concat.editor.api.TextSaveRequest
 import app.concat.editor.ui.components.ChoiceChip
 import app.concat.editor.ui.components.ConcatIcon
 import app.concat.editor.ui.components.GhostButton
+import app.concat.editor.ui.components.GhostButtonOptions
 import app.concat.editor.ui.components.PanelLabel
 import app.concat.editor.ui.components.ToolPanel
 import app.concat.editor.ui.components.ToolPanelOptions
@@ -169,7 +171,7 @@ fun colourOf(hex: String): Color = try {
 @Composable
 fun TextPanel(
     existing: Clip?,
-    onSave: (content: String, size: Double, colour: String, weight: Double) -> Unit,
+    onSave: (TextSaveRequest) -> Unit,
     onClose: () -> Unit,
     caption: Boolean = false,
 ) {
@@ -182,7 +184,7 @@ fun TextPanel(
     val focus = remember { FocusRequester() }
     LaunchedEffect(existing?.id) { if (existing == null) focus.requestFocus() }
     fun save() {
-        if (content.isNotBlank()) onSave(content.trim(), size.toDouble(), colour, weight)
+        if (content.isNotBlank()) onSave(TextSaveRequest(existing?.id, content.trim(), size.toDouble(), colour, weight))
         onClose()
     }
 
@@ -248,78 +250,107 @@ fun PackagePanel(
     val kinds = shelf.kinds(clip)
     LaunchedEffect(Unit) { catalogue.load() }
     val offered = state.packages.filter { it.kind in kinds }
-    // The chain's links this shelf owns, as (field, index, link).
-    val links = clip?.let { c ->
-        buildList {
-            if ("audio" in kinds) c.filters.forEachIndexed { i, link -> add(Triple("filters", i, link)) }
-            c.videoEffects.forEachIndexed { i, link ->
-                val kind = catalogue.find(link.id)?.kind
-                if (c.kind == ClipKind.Transition || kind in kinds || (kind == null && "effect" in kinds)) add(Triple("videoEffects", i, link))
-            }
-        }
-    }.orEmpty()
-    val applied = links.map { it.third.id }.toSet()
+    val display = PackagePanelDisplay(
+        shelf = shelf,
+        state = state,
+        clip = clip,
+        offered = offered,
+        links = shelfLinks(clip, kinds, catalogue),
+        onMore = onMore,
+        onClose = onClose,
+    )
+    PackagePanelBody(display, catalogue, editor)
+}
 
+private data class PackagePanelDisplay(
+    val shelf: Shelf,
+    val state: CatalogueUi,
+    val clip: Clip?,
+    val offered: List<PackageInfo>,
+    val links: List<Triple<String, Int, AppliedEffect>>,
+    val onMore: () -> Unit,
+    val onClose: () -> Unit,
+)
+
+private fun shelfLinks(clip: Clip?, kinds: Set<String>, catalogue: CatalogueViewModel): List<Triple<String, Int, AppliedEffect>> = clip?.let { c ->
+    buildList {
+        if ("audio" in kinds) c.filters.forEachIndexed { i, link -> add(Triple("filters", i, link)) }
+        c.videoEffects.forEachIndexed { i, link ->
+            val kind = catalogue.find(link.id)?.kind
+            if (c.kind == ClipKind.Transition || kind in kinds || (kind == null && "effect" in kinds)) add(Triple("videoEffects", i, link))
+        }
+    }
+}.orEmpty()
+
+@Composable
+private fun PackagePanelBody(context: PackagePanelDisplay, catalogue: CatalogueViewModel, editor: EditorViewModel) {
+    val (shelf, state, clip, offered, links, onMore, onClose) = context
+    val applied = links.map { it.third.id }.toSet()
     ToolPanel(
         stringResource(shelf.title),
         onClose = onClose,
         options = ToolPanelOptions(
             onConfirm = onClose,
-            actions = { GhostButton(stringResource(R.string.common_all), onMore, icon = ConcatIcons.Search, height = 32.dp, modifier = Modifier.padding(end = Spacing.sm)) },
+            actions = { GhostButton(stringResource(R.string.common_all), onMore, GhostButtonOptions(icon = ConcatIcons.Search, height = 32.dp, modifier = Modifier.padding(end = Spacing.sm))) },
             padding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.xs),
         ),
     ) {
-        when {
-            !state.loaded -> PanelLabel(stringResource(R.string.phoneCommon_loading), Modifier.padding(horizontal = Spacing.lg))
-            state.error != null -> PanelLabel(state.error ?: "", Modifier.padding(horizontal = Spacing.lg))
-            clip == null && shelf != Shelf.Transitions -> PanelLabel(stringResource(R.string.phoneCatalogue_selectToApply), Modifier.padding(horizontal = Spacing.lg))
-        }
+        PackagePanelStatus(context)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.lg),
         ) {
             if (shelf != Shelf.Transitions) {
                 item(key = "none") {
-                    PackageTileSmall(
+                    PackageTileSmall(PackageTileState(
                         name = stringResource(R.string.phoneCommon_none),
                         tint = null,
                         selected = links.isEmpty(),
                         enabled = clip != null && links.isNotEmpty(),
-                    ) {
+                        onClick = {
                         clip?.let { c -> editor.removeLinks(c.id, links.map { it.first to it.second }) }
-                    }
+                        },
+                    ))
                 }
             }
             items(offered, key = { it.id }) { pkg ->
-                PackageTileSmall(
+                PackageTileSmall(PackageTileState(
                     name = pkg.name,
                     tint = tileColour(pkg),
                     selected = pkg.id in applied,
                     enabled = clip != null || shelf == Shelf.Transitions,
-                ) { editor.applyPackage(pkg.kind, pkg.id, pkg.name) }
+                    onClick = { editor.applyPackage(pkg.kind, pkg.id, pkg.name) },
+                ))
             }
         }
         // The newest link's strength, live as the finger moves.
-        val newest = links.maxByOrNull { if (it.first == "videoEffects") 1000 + it.second else it.second }
-        val pkg = newest?.let { catalogue.find(it.third.id) }
-        val knob = pkg?.params?.firstOrNull { it.key == pkg.intensity } ?: pkg?.params?.firstOrNull { it.type == "float" || it.type == "int" }
-        // A transition's knobs are the clip itself, changed by picking another.
-        if (clip != null && clip.kind != ClipKind.Transition && newest != null && pkg != null && knob != null) {
-            LinkStrength(clip, newest.first, newest.second, newest.third, pkg, knob, editor)
-        }
+        PackagePanelStrength(context, catalogue, editor)
     }
 }
 
 @Composable
-private fun LinkStrength(
-    clip: Clip,
-    field: String,
-    index: Int,
-    link: AppliedEffect,
-    pkg: PackageInfo,
-    knob: app.concat.editor.api.ParamInfo,
-    editor: EditorViewModel,
-) {
+private fun PackagePanelStatus(context: PackagePanelDisplay) {
+    when {
+        !context.state.loaded -> PanelLabel(stringResource(R.string.phoneCommon_loading), Modifier.padding(horizontal = Spacing.lg))
+        context.state.error != null -> PanelLabel(context.state.error ?: "", Modifier.padding(horizontal = Spacing.lg))
+        context.clip == null && context.shelf != Shelf.Transitions -> PanelLabel(stringResource(R.string.phoneCatalogue_selectToApply), Modifier.padding(horizontal = Spacing.lg))
+    }
+}
+
+@Composable
+private fun PackagePanelStrength(context: PackagePanelDisplay, catalogue: CatalogueViewModel, editor: EditorViewModel) {
+    val newest = context.links.maxByOrNull { if (it.first == "videoEffects") 1000 + it.second else it.second }
+    val pkg = newest?.let { catalogue.find(it.third.id) }
+    val knob = pkg?.params?.firstOrNull { it.key == pkg.intensity } ?: pkg?.params?.firstOrNull { it.type == "float" || it.type == "int" }
+    val clip = context.clip
+    if (clip != null && clip.kind != ClipKind.Transition && newest != null && pkg != null && knob != null) {
+        LinkStrength(LinkStrengthRequest(clip, newest.first, newest.second, newest.third, pkg, knob, editor))
+    }
+}
+
+@Composable
+private fun LinkStrength(request: LinkStrengthRequest) {
+    val (clip, field, index, link, pkg, knob, editor) = request
     var value by remember(clip.id, field, index, link.id) { mutableFloatStateOf((link.params[knob.key] ?: knob.default).toFloat()) }
     val low = knob.min.toFloat()
     val high = knob.max.toFloat().coerceAtLeast(low + 1e-3f)
@@ -344,8 +375,27 @@ private fun LinkStrength(
 @Suppress("UNUSED_PARAMETER")
 private fun tileColour(pkg: PackageInfo): Brush = SolidColor(ConcatColors.launchRaised)
 
+private data class PackageTileState(
+    val name: String,
+    val tint: Brush?,
+    val selected: Boolean,
+    val enabled: Boolean,
+    val onClick: () -> Unit,
+)
+
+private data class LinkStrengthRequest(
+    val clip: Clip,
+    val field: String,
+    val index: Int,
+    val link: AppliedEffect,
+    val pkg: PackageInfo,
+    val knob: app.concat.editor.api.ParamInfo,
+    val editor: EditorViewModel,
+)
+
 @Composable
-private fun PackageTileSmall(name: String, tint: Brush?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PackageTileSmall(tile: PackageTileState) {
+    val (name, tint, selected, enabled, onClick) = tile
     Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(Radii.md)
         Box(
@@ -356,10 +406,10 @@ private fun PackageTileSmall(name: String, tint: Brush?, selected: Boolean, enab
             contentAlignment = Alignment.Center,
         ) {
             if (tint == null) {
-                ConcatIcon(ConcatIcons.EyeOff, tint = ConcatColors.fgMuted, size = 22.dp)
+                ConcatIcon(ConcatIcons.EyeOff, app.concat.editor.ui.components.IconAppearance(tint = ConcatColors.fgMuted, size = 22.dp))
             } else if (selected) {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(ConcatColors.accent), contentAlignment = Alignment.Center) {
-                    ConcatIcon(ConcatIcons.Check, tint = ConcatColors.onAccent, size = 14.dp)
+                    ConcatIcon(ConcatIcons.Check, app.concat.editor.ui.components.IconAppearance(tint = ConcatColors.onAccent, size = 14.dp))
                 }
             }
         }

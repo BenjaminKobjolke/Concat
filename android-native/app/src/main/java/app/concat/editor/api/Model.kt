@@ -8,17 +8,21 @@ import org.json.JSONObject
 
 data class VideoSettings(val width: Int, val height: Int, val rateNum: Long, val rateDen: Long)
 
+data class ProjectCreation(val location: String, val name: String, val width: Int, val height: Int, val fps: Int)
+
 data class FilmstripRequest(val file: String, val from: Double, val to: Double, val count: Int, val height: Int)
 
 data class PreviewFrameRequest(val path: String, val time: Double, val output: String, val width: Int, val height: Int)
 
-data class ExportRunRequest(val path: String, val output: String, val width: Int, val height: Int, val crf: Int, val preset: String)
+data class ExportRunRequest(val path: String, val output: String, val width: Int, val height: Int, val crf: Int, val preset: String, val fps: Int? = null)
 
 data class CaptionsPlaceRequest(val path: String, val clipId: String, val segments: List<CaptionSegment>, val placement: String, val size: String)
 
 data class SpeechRequest(val path: String, val text: String, val model: String, val voice: Int, val speed: Double)
 
 data class ClipTransform(val scale: Double, val offsetX: Double, val offsetY: Double, val rotation: Double)
+
+data class TextSaveRequest(val clipId: String?, val content: String, val fontSize: Double, val color: String, val fontWeight: Double? = null)
 
 data class TransitionClipRequest(val transitionId: String, val name: String, val start: Double, val duration: Double? = null, val trackId: String? = null)
 
@@ -187,95 +191,80 @@ data class ProjectView(
     fun mediaOf(clip: Clip) = media.firstOrNull { it.id == clip.mediaId }
 
     companion object {
-        fun from(json: JSONObject): ProjectView {
-            val project = json.optJSONObject("project") ?: JSONObject()
-            val settings = json.optJSONObject("settings") ?: JSONObject()
-            val timelines = project.optJSONArray("timelines") ?: JSONArray()
-            val activeId = project.optString("activeTimelineId")
-            var timeline: JSONObject? = null
-            for (i in 0 until timelines.length()) {
-                val candidate = timelines.getJSONObject(i)
-                if (timeline == null || candidate.optString("id") == activeId) timeline = candidate
-            }
-            timeline = timeline ?: JSONObject()
-            val video = timeline.optJSONObject("video")
-            return ProjectView(
-                name = settings.optString("name"),
-                width = video?.optInt("width") ?: settings.optInt("width", 1080),
-                height = video?.optInt("height") ?: settings.optInt("height", 1920),
-                rateNum = video?.optLong("rateNum") ?: settings.optLong("rateNum", 30),
-                rateDen = (video?.optLong("rateDen") ?: settings.optLong("rateDen", 1)).coerceAtLeast(1),
-                cover = project.optJSONObject("cover"),
-                canUndo = json.optBoolean("canUndo"),
-                canRedo = json.optBoolean("canRedo"),
-                media = (project.optJSONArray("media") ?: JSONArray()).objects().map {
-                    MediaItem(
-                        id = it.optString("id"),
-                        path = it.optString("path"),
-                        name = it.optString("name"),
-                        kind = it.optString("kind"),
-                        duration = if (it.isNull("duration")) null else it.optDouble("duration"),
-                        width = it.optInt("width"),
-                        height = it.optInt("height"),
-                        placeholder = it.optBoolean("placeholder"),
-                    )
-                },
-                tracks = (timeline.optJSONArray("tracks") ?: JSONArray()).objects().map {
-                    Track(it.optString("id"), it.optBoolean("visible", true), it.optBoolean("muted"), it.optJSONObject("captions"))
-                },
-                clips = (timeline.optJSONArray("clips") ?: JSONArray()).objects().map {
-                    Clip(
-                        id = it.optString("id"),
-                        trackId = it.optString("trackId"),
-                        mediaId = it.optString("mediaId"),
-                        name = it.optString("name"),
-                        kind = when (it.optString("kind")) {
-                            "video" -> ClipKind.Video
-                            "audio" -> ClipKind.Audio
-                            "image" -> ClipKind.Image
-                            "text" -> ClipKind.Text
-                            "shape" -> ClipKind.Shape
-                            "layer" -> ClipKind.Layer
-                            "soundLayer" -> ClipKind.SoundLayer
-                            "transition" -> ClipKind.Transition
-                            else -> ClipKind.Other
-                        },
-                        start = it.optDouble("start", 0.0),
-                        duration = it.optDouble("duration", 0.0),
-                        sourceStart = it.optDouble("sourceStart", 0.0),
-                        volume = it.optDouble("volume", 1.0),
-                        speed = it.optDouble("speed", 1.0),
-                        text = it.optJSONObject("text"),
-                        videoEffects = AppliedEffect.list(it.optJSONArray("videoEffects")),
-                        filters = AppliedEffect.list(it.optJSONArray("filters")),
-                        scale = it.optDouble("scale", 1.0).takeIf { v -> !v.isNaN() } ?: 1.0,
-                        offsetX = it.optDouble("offsetX", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
-                        offsetY = it.optDouble("offsetY", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
-                        rotation = it.optDouble("rotation", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
-                        opacity = it.optDouble("opacity", 1.0).takeIf { v -> !v.isNaN() } ?: 1.0,
-                        muted = it.optBoolean("muted"),
-                        flipH = it.optBoolean("flipH"),
-                        fadeIn = it.optDouble("fadeIn", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
-                        fadeOut = it.optDouble("fadeOut", 0.0).takeIf { v -> !v.isNaN() } ?: 0.0,
-                        keys = keysOf(it.optJSONArray("keys")),
-                        crop = it.optJSONObject("crop"),
-                        masks = it.optJSONArray("masks")?.let { list -> (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) } }.orEmpty(),
-                        motion = it.optJSONObject("motion"),
-                    )
-                }.sortedBy { it.start },
-                createdId = json.optString("createdId").ifEmpty { null },
-                timelineId = timeline.optString("id"),
-            )
-        }
-
-        /** `[{"property": "scale", "at": 0.2, "value": 1.1, "ease": ...}]`: the instants each property is keyed at. */
-        private fun keysOf(json: JSONArray?): Map<String, List<Double>> {
-            if (json == null) return emptyMap()
-            return json.objects().filter { !it.optDouble("at").isNaN() }
-                .groupBy({ it.optString("property") }, { it.optDouble("at") })
-        }
+        fun from(json: JSONObject): ProjectView = parseProjectView(json)
     }
 }
+
+private fun parseProjectView(json: JSONObject): ProjectView {
+    val project = json.optJSONObject("project") ?: JSONObject()
+    val settings = json.optJSONObject("settings") ?: JSONObject()
+    val timelines = project.optJSONArray("timelines") ?: JSONArray()
+    val activeId = project.optString("activeTimelineId")
+    val timeline = findActiveTimeline(timelines, activeId)
+    val video = timeline.optJSONObject("video")
+    return ProjectView(
+        name = settings.optString("name"),
+        width = video?.optInt("width") ?: settings.optInt("width", 1080),
+        height = video?.optInt("height") ?: settings.optInt("height", 1920),
+        rateNum = video?.optLong("rateNum") ?: settings.optLong("rateNum", 30),
+        rateDen = (video?.optLong("rateDen") ?: settings.optLong("rateDen", 1)).coerceAtLeast(1),
+        cover = project.optJSONObject("cover"),
+        canUndo = json.optBoolean("canUndo"),
+        canRedo = json.optBoolean("canRedo"),
+        media = parseMedia(project.optJSONArray("media")),
+        tracks = parseTracks(timeline.optJSONArray("tracks")),
+        clips = parseClips(timeline.optJSONArray("clips")),
+        createdId = json.optString("createdId").ifEmpty { null },
+        timelineId = timeline.optString("id"),
+    )
+}
+
+private fun findActiveTimeline(timelines: JSONArray, activeId: String): JSONObject =
+    (0 until timelines.length()).map { timelines.getJSONObject(it) }.firstOrNull { it.optString("id") == activeId }
+        ?: timelines.optJSONObject(0) ?: JSONObject()
+
+private fun parseMedia(json: JSONArray?): List<MediaItem> = (json ?: JSONArray()).objects().map {
+    MediaItem(it.optString("id"), it.optString("path"), it.optString("name"), it.optString("kind"),
+        if (it.isNull("duration")) null else it.optDouble("duration"), it.optInt("width"), it.optInt("height"), it.optBoolean("placeholder"))
+}
+
+private fun parseTracks(json: JSONArray?): List<Track> = (json ?: JSONArray()).objects().map {
+    Track(it.optString("id"), it.optBoolean("visible", true), it.optBoolean("muted"), it.optJSONObject("captions"))
+}
+
+private fun parseClips(json: JSONArray?): List<Clip> = (json ?: JSONArray()).objects().map(::parseClip).sortedBy { it.start }
+
+private fun parseClip(json: JSONObject) = Clip(
+    id = json.optString("id"), trackId = json.optString("trackId"), mediaId = json.optString("mediaId"), name = json.optString("name"),
+    kind = when (json.optString("kind")) {
+        "video" -> ClipKind.Video
+        "audio" -> ClipKind.Audio
+        "image" -> ClipKind.Image
+        "text" -> ClipKind.Text
+        "shape" -> ClipKind.Shape
+        "layer" -> ClipKind.Layer
+        "soundLayer" -> ClipKind.SoundLayer
+        "transition" -> ClipKind.Transition
+        else -> ClipKind.Other
+    },
+    start = json.optDouble("start", 0.0), duration = json.optDouble("duration", 0.0),
+    sourceStart = json.optDouble("sourceStart", 0.0), volume = json.optDouble("volume", 1.0), speed = json.optDouble("speed", 1.0),
+    text = json.optJSONObject("text"), videoEffects = AppliedEffect.list(json.optJSONArray("videoEffects")),
+    filters = AppliedEffect.list(json.optJSONArray("filters")), scale = json.optDouble("scale", 1.0).finiteOr(1.0),
+    offsetX = json.optDouble("offsetX", 0.0).finiteOr(0.0), offsetY = json.optDouble("offsetY", 0.0).finiteOr(0.0),
+    rotation = json.optDouble("rotation", 0.0).finiteOr(0.0), opacity = json.optDouble("opacity", 1.0).finiteOr(1.0),
+    muted = json.optBoolean("muted"), flipH = json.optBoolean("flipH"),
+    fadeIn = json.optDouble("fadeIn", 0.0).finiteOr(0.0), fadeOut = json.optDouble("fadeOut", 0.0).finiteOr(0.0),
+    keys = parseKeys(json.optJSONArray("keys")), crop = json.optJSONObject("crop"),
+    masks = json.optJSONArray("masks")?.let { list -> (0 until list.length()).mapNotNull(list::optJSONObject) }.orEmpty(),
+    motion = json.optJSONObject("motion"),
+)
+
+private fun Double.finiteOr(fallback: Double) = takeIf { !it.isNaN() } ?: fallback
+
+/** `[{"property": "scale", "at": 0.2, "value": 1.1, "ease": ...}]`: the instants each property is keyed at. */
+private fun parseKeys(json: JSONArray?): Map<String, List<Double>> = (json ?: JSONArray()).objects().filter { !it.optDouble("at").isNaN() }
+    .groupBy({ it.optString("property") }, { it.optDouble("at") })
 
 /** Something that happened to an export job: message.rs's `Event`. */
 sealed interface ApiEvent {

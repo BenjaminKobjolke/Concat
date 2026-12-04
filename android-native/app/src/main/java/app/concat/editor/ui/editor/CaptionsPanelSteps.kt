@@ -60,13 +60,10 @@ internal fun CaptionsSetup(data: CaptionsSheetData) {
         }
         SectionLabel("Speech model")
         ModelPicker(
-            ModelPickerOptions(
-                data.models.info.transcribers,
-                data.ui.model,
-                data.models.downloads,
-                { data.captions.chooseModel(it.id) },
-                data.store::download,
-            ),
+            data.models.info.transcribers,
+            data.ui.model,
+            data.models.downloads,
+            ModelPickerActions({ data.captions.chooseModel(it.id) }, data.store::download),
         )
         val englishOnly = data.models.info.transcribers.firstOrNull { it.id == data.ui.model }?.englishOnly == true
         if (!englishOnly) {
