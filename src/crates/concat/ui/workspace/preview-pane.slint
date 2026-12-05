@@ -6,6 +6,7 @@ import { Theme } from "../theme/theme.slint";
 import { Fmt } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
 import { IconButton } from "../primitives/panel.slint";
+import { FocusRing } from "../primitives/focus-ring.slint";
 import { Tip } from "../primitives/tooltip.slint";
 import { NumberField } from "../primitives/number-field.slint";
 import { Select } from "../primitives/select.slint";
@@ -87,6 +88,7 @@ component RatioPicker inherits Rectangle {
     property <bool> open: list.is-open;
     property <int> active;
     property <length> row-h: 26px;
+    property <bool> ring;
 
     width: 8px + 14px + 6px + 12px + 6px;
     height: Theme.h;
@@ -94,6 +96,11 @@ component RatioPicker inherits Rectangle {
     background: (root.open || trigger.has-hover) ? Theme.field-hover : Theme.field;
 
     animate background { duration: 120ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+    function reveal() {
+        root.active = root.current;
+        list.show();
+    }
 
     function commit(index: int) {
         if (index >= 0 && index < root.names.length) {
@@ -123,12 +130,34 @@ component RatioPicker inherits Rectangle {
         }
     }
 
+    fs := FocusScope {
+        focus-gained(reason) => {
+            root.ring = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.ring = false;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow || event.text == Key.UpArrow
+                || event.text == "\n" || event.text == " ") {
+                root.reveal();
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
     trigger := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            root.active = root.current;
-            list.show();
+            fs.focus();
+            root.reveal();
         }
+    }
+
+    FocusRing {
+        active: root.ring || root.open;
+        radius: Theme.r;
     }
 
     list := PopupWindow {
@@ -140,12 +169,46 @@ component RatioPicker inherits Rectangle {
         height: root.names.length * root.row-h + 8px;
         close-policy: close-on-click-outside;
 
+        init => { keys.focus(); }
+
         Rectangle {
             background: Theme.raised;
             border-width: 1px;
             border-color: Theme.line-strong;
             border-radius: Theme.r;
             clip: true;
+
+            keys := FocusScope {
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.active = Math.min(root.active + 1, root.names.length - 1);
+                        return EventResult.accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        root.active = Math.max(root.active - 1, 0);
+                        return EventResult.accept;
+                    }
+                    if (event.text == Key.Home) {
+                        root.active = 0;
+                        return EventResult.accept;
+                    }
+                    if (event.text == Key.End) {
+                        root.active = root.names.length - 1;
+                        return EventResult.accept;
+                    }
+                    if (event.text == "\n" || event.text == " ") {
+                        root.commit(root.active);
+                        fs.focus();
+                        return EventResult.accept;
+                    }
+                    if (event.text == Key.Escape) {
+                        list.close();
+                        fs.focus();
+                        return EventResult.accept;
+                    }
+                    return EventResult.reject;
+                }
+            }
 
             VerticalLayout {
                 padding: 4px;
