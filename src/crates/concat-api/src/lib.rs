@@ -861,12 +861,13 @@ impl Api {
     /// the front of the recents list.
     fn adopt(&mut self, info: ProjectInfo) -> Result<EditorView, ApiError> {
         if let Err(refusal) = self.open.claim(&info.path, Holder::Api) {
+            let live_editing_hint =
+                ". To edit it through the window, turn on live editing in Settings > Automation";
             let how = match &refusal {
-                Refusal::Elsewhere(owner) if owner.role == "window" => {
-                    ". To edit it through the window, turn on live editing in Settings > Automation"
-                }
+                Refusal::Elsewhere(owner) if owner.role == "window" => live_editing_hint,
                 Refusal::Elsewhere(_) => ". Close it there first",
-                Refusal::Here(_) => "",
+                Refusal::Here(Holder::Window) => live_editing_hint,
+                Refusal::Here(Holder::Api) => "",
             };
             return Err(ApiError::new(
                 ErrorCode::Refused,
@@ -4295,6 +4296,12 @@ mod tests {
             .expect("the window has it");
         let refused = err(api.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert_eq!(refused.code, ErrorCode::Refused);
+        assert!(
+            refused
+                .message
+                .contains("turn on live editing in Settings > Automation"),
+            "the refusal explains how to open the project through the window"
+        );
         open.release(&path);
         ok(api.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert_eq!(open.holder(&path), Some(Holder::Api));
