@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -25,6 +26,9 @@ def main() -> int:
         parser.error("--interval must be at least one second")
 
     print(f"Starting {args.label}.", flush=True)
+    executable = shutil.which(command[0])
+    if executable is not None:
+        command[0] = executable
     process = subprocess.Popen(
         command,
         cwd=Path(__file__).resolve().parents[1] / "src",
