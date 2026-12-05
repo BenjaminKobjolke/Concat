@@ -1674,6 +1674,7 @@ impl Ink {
     }
 }
 
+/// What [`paint`] hands back.
 type PaintedTitle = (Pixmap, Block, Vec<WordRect>, Vec<Option<WordRect>>);
 
 /// The canvas with the title on it, the block, and every word's box on the

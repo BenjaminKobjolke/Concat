@@ -238,7 +238,7 @@ impl CaptionPackage {
             layout,
             size,
             look: Title {
-                word_looks: (!word_looks.is_plain()).then_some(word_looks),
+                word_looks: (!word_looks.is_plain()).then(|| Box::new(word_looks)),
                 ..look
             },
             builtin,
@@ -328,6 +328,7 @@ pub fn load_dir(dir: &Path) -> (Vec<CaptionPackage>, Vec<PackageError>) {
 /// `dirs`, read again only when their folder has changed. A package that
 /// does not load is left out and logged.
 pub fn all(dirs: &AppDirs) -> Vec<CaptionPackage> {
+    /// The folder read, when it last changed, and what was in it.
     type HeldPackages = Option<(PathBuf, Option<SystemTime>, Vec<CaptionPackage>)>;
     static HELD: Mutex<HeldPackages> = Mutex::new(None);
     let dir = dirs.caption_styles();
