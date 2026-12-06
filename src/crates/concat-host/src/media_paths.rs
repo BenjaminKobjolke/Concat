@@ -165,8 +165,10 @@ fn fallback_media(root: &Path, original: &str) -> Option<PathBuf> {
     if basename.is_empty() {
         return None;
     }
-    let fallback = root.join("media").join(basename);
-    fallback.is_file().then_some(fallback)
+    // Collected media lives in `media/`; a project synced from Android keeps it beside the project file.
+    [root.join("media").join(basename), root.join(basename)]
+        .into_iter()
+        .find(|candidate| candidate.is_file())
 }
 
 #[cfg(test)]
@@ -232,6 +234,22 @@ mod tests {
         std::fs::write(&fallback, b"video").expect("writes media");
 
         for missing in [r"D:\x\a.mp4", "/x/a.mp4"] {
+            let mut document = json!({"media": [{"path": missing}], "fonts": []});
+            to_local(root.path(), &mut document);
+            assert_eq!(Path::new(path(&document, "media", 0)), fallback);
+        }
+    }
+
+    #[test]
+    fn missing_absolute_path_falls_back_to_project_root_by_basename() {
+        let root = tempfile::tempdir().expect("project folder");
+        let fallback = root.path().join("a.mp4");
+        std::fs::write(&fallback, b"video").expect("writes media");
+
+        for missing in [
+            "/storage/emulated/0/Android/data/app.concat.editor/files/Imported/a.mp4",
+            r"D:\x\a.mp4",
+        ] {
             let mut document = json!({"media": [{"path": missing}], "fonts": []});
             to_local(root.path(), &mut document);
             assert_eq!(Path::new(path(&document, "media", 0)), fallback);

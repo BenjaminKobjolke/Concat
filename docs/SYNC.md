@@ -11,13 +11,45 @@ same project without relinking its videos and audio.
 2. In Syncthing on each device, confirm the folder is connected and fully synchronized before
    opening a project there.
 3. Create or move each Concat project into its own folder inside the shared folder. Keep the
-   project's `concat.json` and its `media/` folder together.
+   project's `project.concat`, `concat.json` and `media/` folder together.
 4. On Windows, open the project from that folder. Media and custom fonts you import are copied
    into the project's `media/` folder. For an older project, choose **Collect media into project**
    once and save it before opening it on Android.
 5. On Android, choose **Open**. If Android opens all-files access settings, allow access, return to
    Concat, and choose **Open** again. Pick the shared folder and the project folder inside it.
    Concat imports phone media into the open project's `media/` folder.
+
+## How media paths are stored
+
+A project folder holds two project files:
+
+- `project.concat` is the timeline. Each media item and custom font in it has a `path`.
+- `concat.json` is the manifest: the project name, the Concat version and the video size and
+  frame rate. It holds no media paths.
+
+When Concat saves, it writes each media and font path as follows:
+
+- A file inside the project folder is stored relative to it, with `/` separators, for example
+  `media/clip.mp4`. The same path then works on Windows and on Android.
+- A file outside the project folder keeps its absolute path, for example `D:\Videos\clip.mp4` or
+  `/storage/emulated/0/Android/data/app.concat.editor/files/Imported/clip.mp4`. That path works
+  only on the device that wrote it.
+
+When Concat opens a project, it resolves each path as follows:
+
+1. A relative path is resolved under the project folder, with the separators of the current
+   device.
+2. An absolute path that exists on this device is used as it is.
+3. An absolute path that does not exist is looked up by its file name, first in the project's
+   `media/` folder, then in the project folder itself. This recovers a project whose media was
+   copied next to it on another device.
+4. When none of these finds the file, the clip stays on the timeline offline, and the
+   **Missing Media** dialog lists it. The list is also written to `cache/missing_media.log`.
+
+To keep a project portable, choose **Collect media into project** before you switch devices.
+This copies every media file and custom font from outside the project into its `media/` folder,
+so the next save stores only relative paths. In the **Missing Media** dialog, **Search a
+folder…** relinks files by name from a folder you choose and its subfolders.
 
 ## Ignore generated files
 
