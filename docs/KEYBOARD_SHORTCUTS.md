@@ -43,6 +43,8 @@ On the start screen only `Ctrl` + `O`, `Ctrl` + `Q` (Windows/Linux) and `Ctrl` +
 
 With the select tool, hold `Alt` and drag inside a clip to slip its contents without moving or resizing it. Dragging right shows later content; dragging near an edge still trims the clip.
 
+With the Slip tool selected, drag inside a clip to slip its contents without holding `Alt`.
+
 ## Project and app
 
 | Shortcut | Action |

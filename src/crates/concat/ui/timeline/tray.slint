@@ -224,26 +224,27 @@ export component TimelineTray inherits Rectangle {
 
     /// A narrow tray keeps every tool: the buttons that do not fit leave
     /// the bar from its right end and are listed in the More menu at its
-    /// end. Buttons 1 to 23 are the row's, left to right, Add track
+    /// end. The 24 actions occupy 23 columns, left to right, Add track
     /// aside (it always stays): undo 1, redo 2; split 3, the razor 4,
     /// merge 5; delete left 6, right 7, the selection 8; the picture
     /// verbs 9; the hand 10, trim-follow 11; snap 12, the playhead's snap
     /// 13, magnetic 14, linkage 15; captions 16, speech 17, voiceover 18;
     /// the preview axis 19; fit 20, zoom out 21, zoom in 22; the meters 23.
     ///
-    /// `need[k]` is the width buttons 1 to k take, worked out from the
-    /// fixed sizes and not guessed: a button 26px, a split button and its
+    /// `need[k]` is the width columns 1 to k take, worked out from the
+    /// fixed sizes and not guessed: a button 26px, the razor and Slip share
+    /// column 4 and need 30px extra together; a split button and its
     /// chevron 42, a divider 9 (one sits before 1, 3, 6, 9, 10, 12, 16, 20
     /// and 23), the Add button 26, the stretch 0, the More button 26 while
     /// anything is in it, 4px between every two children and 8px at each
-    /// end. A button added to the row adds a column here.
-    property <[length]> need: [76px, 119px, 149px, 192px, 222px, 252px, 295px,
-        325px, 355px, 414px, 457px, 487px, 530px, 560px, 590px, 620px, 663px,
-        693px, 723px, 769px, 812px, 842px, 872px, 885px];
+    /// end. A button added within a column adds 30px to that column and later.
+    property <[length]> need: [76px, 119px, 149px, 192px, 252px, 282px, 325px,
+        355px, 385px, 444px, 487px, 517px, 560px, 590px, 620px, 650px, 693px,
+        723px, 753px, 799px, 842px, 872px, 902px, 915px];
     /// The More menu's height with k buttons on the bar: 12px of padding,
     /// a 26px row for each button off it (the preview axis has two: the
     /// switch and its options), and a 9px rule between groups.
-    property <[length]> more-heights: [717px, 691px, 656px, 630px, 604px, 569px,
+    property <[length]> more-heights: [743px, 717px, 682px, 656px, 604px, 569px,
         543px, 517px, 482px, 447px, 421px, 386px, 360px, 334px, 308px, 273px,
         247px, 221px, 186px, 125px, 99px, 73px, 38px, 0px];
 
@@ -255,7 +256,7 @@ export component TimelineTray inherits Rectangle {
             + (root.selected-count > 1 && k >= 8 ? 20px : 0px)
             + (root.recording && k >= 18 ? 60px : 0px)
     }
-    /// How many of the 23 are on the bar.
+    /// How many of the 23 columns are on the bar.
     out property <int> shown: (fits(1) ? 1 : 0) + (fits(2) ? 1 : 0) + (fits(3) ? 1 : 0)
         + (fits(4) ? 1 : 0) + (fits(5) ? 1 : 0) + (fits(6) ? 1 : 0) + (fits(7) ? 1 : 0)
         + (fits(8) ? 1 : 0) + (fits(9) ? 1 : 0) + (fits(10) ? 1 : 0) + (fits(11) ? 1 : 0)
@@ -280,6 +281,10 @@ export component TimelineTray inherits Rectangle {
         else if (id == "razor") {
             root.tool-changed(root.tool == TimelineTool.split
                 ? TimelineTool.select : TimelineTool.split);
+        }
+        else if (id == "slip") {
+            root.tool-changed(root.tool == TimelineTool.slip
+                ? TimelineTool.select : TimelineTool.slip);
         }
         else if (id == "merge") { root.merge(); }
         else if (id == "delete-left") { Editor.shortcut("delete-left"); }
@@ -364,6 +369,16 @@ export component TimelineTray inherits Rectangle {
             clicked => {
                 root.tool-changed(root.tool == TimelineTool.split
                     ? TimelineTool.select : TimelineTool.split);
+            }
+        }
+        if root.shows(4): TrayButton {
+            glyph: Glyph.slip;
+            label: I18n.t("tray.slipTool");
+            icon-size: 16px;
+            checked: root.tool == TimelineTool.slip;
+            clicked => {
+                root.tool-changed(root.tool == TimelineTool.slip
+                    ? TimelineTool.select : TimelineTool.slip);
             }
         }
         if root.shows(5): TrayButton {

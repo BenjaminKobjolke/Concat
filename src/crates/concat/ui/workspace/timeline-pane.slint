@@ -352,6 +352,8 @@ export component TimelinePane inherits Rectangle {
                 Editor.keys-split, true, false, false),
             more-row(4, "razor", I18n.t("shortcuts.splitTool"), Glyph.razor,
                 Editor.keys-split-tool, true, true, root.tool == TimelineTool.split),
+            more-row(4, "slip", I18n.t("tray.slipTool"), Glyph.slip, "",
+                true, true, root.tool == TimelineTool.slip),
             more-row(5, "merge", root.merge-row-label, Glyph.merge, "",
                 root.merge-row-enabled, false, false),
             more-rule(6),
