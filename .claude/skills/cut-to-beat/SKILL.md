@@ -56,13 +56,7 @@ Every edit is undoable in the window. Batch edits that belong together into one 
    - Shorten with `trimClip` end (negative delta). Then place every clip with one `moveClips`, each start at the exact end of the clip before it (see the gotchas).
 6. **Energy (optional).**
    - **Beat-split jump cuts:** split the longest clip, usually the last, on beats with `splitClips` into a 2-2-1-1-1-1-2 beat pattern. Give the pieces alternating zooms with `setClipTransform` `scale` (1.0, 1.15, 1.0, 1.15, 1.3, 1.15, 1.0).
-   - **Visible jumps:** spread the pieces across the clip's whole source. There is no slip op, so for each piece:
-     1. `moveClips` it to an empty lane;
-     2. `trimClip` end +s;
-     3. `trimClip` start +s;
-     4. `moveClips` it back to its slot.
-
-     Here s is that piece's share of the unused source. Never trim the head before extending the tail: a head trim longer than the piece fails.
+   - **Visible jumps:** spread the pieces across the clip's whole source with one `slipClip` command per piece. Set `clipId` to the piece's id and `delta` to its share of the unused source in seconds. A positive delta shows later source content while keeping the piece's timeline position and length unchanged.
    - **Transitions:** hard cuts on most beats (`transitionIn: null`). Short 0.25 s accents on 2 or 3 downbeats: `concat.zoom-transition`, `concat.whip-pan`, `concat.flash-transition`.
    - **Motion:** a slow punch-in on the first clip (scale key 1.0 at `at: 0` to 1.08 at `at: 1`).
 7. **Finish.**
@@ -91,4 +85,10 @@ Every edit is undoable in the window. Batch edits that belong together into one 
 - **Stabilization** is measured on first preview or export, so the first playback after editing a stabilized clip can be slow.
 - **Captions follow their clip:** a caption with `heard: {clip, ...}` is moved, cut or hidden with that clip automatically. Never move it by hand: a caption moved by hand loses its link. To keep a captioned clip in sync, recut around it and leave its source unchanged. Extending its head to reach whole beats is safe.
 - **Hidden captions come back:** a trim that shows more source restores captions stored in the clip's `unheard`. After extending a clip, list its lane's captions and remove any that reappeared over muted speech.
+- **Older builds lack `slipClip`:** the refusal reads "unknown variant `slipClip`". Slip each piece instead, in one batch:
+  1. `moveClips` it to a free spot on an empty lane;
+  2. `trimClip` end +delta;
+  3. `trimClip` start +delta;
+  4. `moveClips` it back to its exact start.
+- **Ducking keys stay put:** volume keys on the music clip do not follow the clip they duck. After moving that clip, set them again.
 - **Black edges:** check `offset_x` and `offset_y` on a clip with black edges before blaming stabilization. An old position shift is the usual cause.
