@@ -36,6 +36,7 @@ internal data class DragPreview(
     /** Display row: -1 above the lanes (a new top lane), `rows` below them. */
     val row: Int,
     val snappedAt: Double?,
+    val sourceShift: Double = 0.0,
 )
 
 internal const val MIN_LENGTH = 1.0 / 60
@@ -55,7 +56,7 @@ internal const val MIN_LENGTH = 1.0 / 60
 @Composable
 fun Timeline(context: TimelineContext) {
     val (view, projectPath, media, position, selected, onScrub, onSelect, onMove, onTrim,
-        onAddMedia, onTransition, onMuteTrack, onCover, modifier, cover) = context
+        onAddMedia, onTransition, onMuteTrack, onCover, modifier, cover, slipping, onSlip) = context
     val drawState = rememberTimelineDrawState(selected)
     val words = MainWords(
         cover = stringResource(R.string.phoneCover_title),
@@ -77,6 +78,7 @@ private fun rememberTimelineInteractionState(context: TimelineContext, drawState
     val currentView = androidx.compose.runtime.rememberUpdatedState(context.view)
     val currentPosition = androidx.compose.runtime.rememberUpdatedState(context.position)
     val currentSelected = androidx.compose.runtime.rememberUpdatedState(context.selected)
+    val currentSlipping = androidx.compose.runtime.rememberUpdatedState(context.slipping)
     val scrub = androidx.compose.runtime.rememberUpdatedState(context.onScrub)
     val choose = androidx.compose.runtime.rememberUpdatedState(context.onSelect)
     val move = androidx.compose.runtime.rememberUpdatedState(context.onMove)
@@ -85,6 +87,7 @@ private fun rememberTimelineInteractionState(context: TimelineContext, drawState
     val transition = androidx.compose.runtime.rememberUpdatedState(context.onTransition)
     val muteTrack = androidx.compose.runtime.rememberUpdatedState(context.onMuteTrack)
     val openCover = androidx.compose.runtime.rememberUpdatedState(context.onCover)
+    val slip = androidx.compose.runtime.rememberUpdatedState(context.onSlip)
     return TimelineInteractionState(
         pxPerSecond = drawState.pxPerSecond,
         drag = drawState.drag,
@@ -96,6 +99,7 @@ private fun rememberTimelineInteractionState(context: TimelineContext, drawState
         currentView = currentView,
         currentPosition = currentPosition,
         currentSelected = currentSelected,
+        currentSlipping = currentSlipping,
         scrub = scrub,
         choose = choose,
         move = move,
@@ -104,6 +108,7 @@ private fun rememberTimelineInteractionState(context: TimelineContext, drawState
         transition = transition,
         muteTrack = muteTrack,
         openCover = openCover,
+        slip = slip,
     )
 }
 

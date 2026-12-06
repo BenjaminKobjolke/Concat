@@ -58,6 +58,7 @@ internal class ToolActions(
     val replace: (Boolean) -> Unit,
     /** The clip a reverse is being written for, and how far it is. */
     val reversing: Pair<String, Float>?,
+    val slipping: String?,
     val selectMain: () -> Unit,
     val split: () -> Unit,
     val catalogue: (Shelf, Boolean) -> Unit,
@@ -202,6 +203,9 @@ private fun mediaClipTools(selected: Clip, actions: ToolActions): List<Tool> = b
     val picture = selected.kind == ClipKind.Video || selected.kind == ClipKind.Image
     val audio = selected.kind == ClipKind.Audio
     reverseTool(selected, actions)?.let(::add)
+    if (selected.kind == ClipKind.Video || audio) {
+        add(Tool(ConcatIcons.Slip, stringResource(R.string.phoneEditor_slip), active = actions.slipping == selected.id, onClick = actions.model::toggleSlip))
+    }
     if (picture || audio) {
         add(Tool(ConcatIcons.Import, stringResource(R.string.export_replace)) { actions.replace(audio) })
         add(slotTool(selected, actions))

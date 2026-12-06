@@ -40,6 +40,7 @@ internal fun EditorToolRow(context: EditorToolRowContext) {
         addAudio = context.addAudio,
         replace = context.replace,
         reversing = context.ui.reversing,
+        slipping = context.ui.slipping,
         selectMain = context.selectMain,
         split = {
             context.haptics.performHapticFeedback(HapticFeedbackType.LongPress)

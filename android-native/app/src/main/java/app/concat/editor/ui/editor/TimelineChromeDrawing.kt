@@ -199,6 +199,7 @@ internal fun DrawScope.drawMovingClip(drawing: MovingClipDrawing) {
     }
     val left = drawing.x(moving.start)
     val right = drawing.x(moving.start + moving.duration)
-    drawClip(drawing.measurer, drawing.glyphs, drawing.media, drawing.projectPath, drawing.view, clip, left, right, row, alpha = 0.92f)
+    val previewClip = if (moving.sourceShift == 0.0) clip else clip.copy(sourceStart = clip.sourceStart + moving.sourceShift)
+    drawClip(drawing.measurer, drawing.glyphs, drawing.media, drawing.projectPath, drawing.view, previewClip, left, right, row, alpha = 0.92f)
     drawSelection(drawing.measurer, clip.copy(start = moving.start, duration = moving.duration), left, right, row, 1f)
 }

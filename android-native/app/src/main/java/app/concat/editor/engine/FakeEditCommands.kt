@@ -193,6 +193,11 @@ private fun applyCommand(
                 }
                 null
             }
+            "slipClip" -> {
+                val clip = clip(command.getString("clipId")) ?: return null
+                clip.put("sourceStart", max(0.0, clip.getDouble("sourceStart") + command.getDouble("delta")))
+                null
+            }
             "updateClip" -> {
                 val clip = clip(command.getString("clipId")) ?: return null
                 updateClip(clip, command.getJSONObject("patch"), mint)

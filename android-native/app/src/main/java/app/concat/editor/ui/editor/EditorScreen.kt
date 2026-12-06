@@ -229,6 +229,7 @@ private fun EditorScreenTools(context: EditorLayoutContext) {
                 addAudio = context.pickers.addAudio,
                 replace = context.pickers.replace,
                 reversing = context.ui.reversing,
+                slipping = context.ui.slipping,
                 view = context.view,
                 selectMain = { model.selectAtPlayhead(mainTrackId) },
                 split = {

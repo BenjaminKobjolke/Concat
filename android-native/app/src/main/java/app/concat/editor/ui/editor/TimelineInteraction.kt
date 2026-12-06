@@ -38,6 +38,7 @@ internal fun Modifier.timelineInteraction(state: TimelineInteractionState): Modi
         val currentView by state.currentView
         val currentPosition by state.currentPosition
         val currentSelected by state.currentSelected
+        val currentSlipping by state.currentSlipping
         val scrub by state.scrub
         val choose by state.choose
         val move by state.move
@@ -46,6 +47,7 @@ internal fun Modifier.timelineInteraction(state: TimelineInteractionState): Modi
         val transition by state.transition
         val muteTrack by state.muteTrack
         val openCover by state.openCover
+        val slip by state.slip
                 fun scaleNow() = if (pxPerSecond <= 0f) 64.dp.toPx() else pxPerSecond
                 val snapPx = 10.dp.toPx()
                 val handlePx = 16.dp.toPx()
@@ -140,6 +142,25 @@ internal fun Modifier.timelineInteraction(state: TimelineInteractionState): Modi
                             }
                             drag = null
                             if (abs(delta) > 1e-4) trim(chosen.id, edge, delta)
+                            return@awaitEachGesture
+                        }
+
+                        val slipTarget = hit?.takeIf { it.id == currentSlipping }
+                        if (currentSlipping != null && currentSlipping == currentSelected && slipTarget != null) {
+                            down.consume()
+                            val delta = slipDrag(
+                                SlipDragRequest(
+                                    clip = slipTarget,
+                                    row = layout.rowOfTrack(slipTarget.trackId),
+                                    downId = down.id,
+                                    downPosition = down.position,
+                                    scale = scale,
+                                    view = view,
+                                    preview = state.drag,
+                                    haptics = haptics,
+                                ),
+                            )
+                            if (abs(delta) > 1e-4) slip(slipTarget.id, delta)
                             return@awaitEachGesture
                         }
 

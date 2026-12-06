@@ -4,12 +4,34 @@ package app.concat.editor.ui.editor
 
 import app.concat.editor.api.Clip
 import app.concat.editor.api.ClipKind
+import app.concat.editor.api.MediaItem
 import app.concat.editor.api.ProjectView
 import app.concat.editor.api.Track
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TimelineTest {
+    @Test(timeout = 30_000)
+    fun slipRangeStopsAtTheFilesEnds() {
+        val clip = clip("video", "picture", ClipKind.Video).copy(
+            duration = 3.0,
+            sourceStart = 2.0,
+        )
+        val knownLength = projectView(
+            tracks = listOf(Track("picture", true, false)),
+            clips = listOf(clip),
+        ).copy(media = listOf(MediaItem(clip.mediaId, "", "video", "video", 10.0)))
+
+        assertEquals(-2.0 to 5.0, slipRange(knownLength, clip))
+
+        val unknownLength = knownLength.copy(media = knownLength.media.map { it.copy(duration = null) })
+        assertEquals(-2.0 to Double.MAX_VALUE, slipRange(unknownLength, clip))
+
+        val wholeFile = clip.copy(duration = 10.0, sourceStart = 0.0)
+        val wholeFileView = knownLength.copy(clips = listOf(wholeFile))
+        assertEquals(0.0 to 0.0, slipRange(wholeFileView, wholeFile))
+    }
+
     @Test(timeout = 30_000)
     fun mainTrackIsLowestTrackWithPictureAndFallsBackToFirstTrack() {
         val view = projectView(

@@ -44,6 +44,8 @@ data class EditorUi(
     val message: String? = null,
     /** The clip a reverse is being written for, and how far it is (0..1). */
     val reversing: Pair<String, Float>? = null,
+    /** The selected clip whose contents timeline drags slip. */
+    val slipping: String? = null,
     /** Each title's and shape's block as the engine painted it, for the transform box. */
     val bounds: Map<String, ClipBounds> = emptyMap(),
     /** The Stickers page's cards, once the engine has said them. */
@@ -91,7 +93,9 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
 
     // -- transport --
 
-fun select(clipId: String?) = _ui.update { it.copy(selected = clipId) }
+fun select(clipId: String?) = _ui.update {
+    it.copy(selected = clipId, slipping = it.slipping?.takeIf { slipping -> slipping == clipId })
+}
 
     // -- edits --
 

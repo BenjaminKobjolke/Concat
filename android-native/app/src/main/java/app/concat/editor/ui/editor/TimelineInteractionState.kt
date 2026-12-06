@@ -39,6 +39,7 @@ internal data class TimelineInteractionState(
     val currentView: State<ProjectView>,
     val currentPosition: State<Double>,
     val currentSelected: State<String?>,
+    val currentSlipping: State<String?>,
     val scrub: State<(Double) -> Unit>,
     val choose: State<(String?) -> Unit>,
     val move: State<(String, Double, LaneTarget) -> Unit>,
@@ -47,6 +48,7 @@ internal data class TimelineInteractionState(
     val transition: State<(String) -> Unit>,
     val muteTrack: State<(String, Boolean) -> Unit>,
     val openCover: State<() -> Unit>,
+    val slip: State<(String, Double) -> Unit>,
 )
 
 internal data class TimelineContext(
@@ -65,6 +67,8 @@ internal data class TimelineContext(
     val onCover: () -> Unit,
     val modifier: Modifier = Modifier,
     val cover: ImageBitmap? = null,
+    val slipping: String? = null,
+    val onSlip: (String, Double) -> Unit = { _, _ -> },
 )
 
 internal data class TimelineDrawState(

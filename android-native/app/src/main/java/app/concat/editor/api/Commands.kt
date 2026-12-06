@@ -53,6 +53,9 @@ object Commands {
     fun trimClip(clipId: String, edge: String, delta: Double, ripple: Boolean) =
         op("trimClip").put("clipId", clipId).put("edge", edge).put("delta", delta).put("ripple", ripple)
 
+    fun slipClip(clipId: String, delta: Double) =
+        op("slipClip").put("clipId", clipId).put("delta", delta)
+
     fun updateClip(clipId: String, patch: JSONObject) = op("updateClip").put("clipId", clipId).put("patch", patch)
 
     /**
