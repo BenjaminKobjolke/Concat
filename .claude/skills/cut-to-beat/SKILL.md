@@ -89,4 +89,6 @@ Every edit is undoable in the window. Batch edits that belong together into one 
 - **No ripple:** `setClipSpeed` and `trimClip` without `ripple` leave gaps; close them with `moveClips`.
 - **Split ids** are minted in sequence (`c36`, `c37`, ...). After a split, read the new ids from `project.concat` before using them.
 - **Stabilization** is measured on first preview or export, so the first playback after editing a stabilized clip can be slow.
+- **Captions follow their clip:** a caption with `heard: {clip, ...}` is moved, cut or hidden with that clip automatically. Never move it by hand: a caption moved by hand loses its link. To keep a captioned clip in sync, recut around it and leave its source unchanged. Extending its head to reach whole beats is safe.
+- **Hidden captions come back:** a trim that shows more source restores captions stored in the clip's `unheard`. After extending a clip, list its lane's captions and remove any that reappeared over muted speech.
 - **Black edges:** check `offset_x` and `offset_y` on a clip with black edges before blaming stabilization. An old position shift is the usual cause.
