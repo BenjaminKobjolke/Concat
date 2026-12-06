@@ -48,6 +48,7 @@ mod heard;
 mod look;
 mod place;
 mod project;
+mod slip;
 mod speed;
 
 use std::collections::BTreeMap;
@@ -674,6 +675,14 @@ pub enum Command {
         /// clip's start and moves what follows.
         ripple: bool,
     },
+    /// `slipClip`: change which source moments a clip shows without
+    /// changing its place or length.
+    SlipClip {
+        /// The item.
+        item: ItemId,
+        /// How far the source window moves; right shows later content.
+        delta: TickDur,
+    },
     /// `splitClips`: each clip under the playhead cut in two. The head
     /// keeps the id, the transition in and the fade in; the tail is new,
     /// shows the content time on from the cut, and keeps the fade out.
@@ -990,6 +999,7 @@ impl Command {
             Command::AddCutoutStroke { .. } => "Brush cutout",
             Command::MoveClips { .. } | Command::MoveClipsToNewTrack { .. } => "Move clips",
             Command::TrimClip { .. } => "Trim clip",
+            Command::SlipClip { .. } => "Slip clip",
             Command::SplitClips { .. } => "Split clip",
             Command::DuplicateClips { .. } => "Duplicate",
             Command::ReplaceClipMedia { .. } => "Replace file",
@@ -1368,6 +1378,7 @@ impl Ed<'_> {
                 delta,
                 ripple,
             } => self.trim(*item, *edge, *delta, *ripple),
+            C::SlipClip { item, delta } => self.slip(*item, *delta),
             C::SplitClips { items, at } => self.split_clips(items, *at),
             C::DuplicateClips { items } => self.duplicate(items),
             C::ReplaceClipMedia {

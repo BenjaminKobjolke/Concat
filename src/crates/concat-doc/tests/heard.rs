@@ -241,6 +241,16 @@ fn trim(h: &mut Hist, id: ItemId, edge: Edge, by: f64) {
     );
 }
 
+fn slip(h: &mut Hist, id: ItemId, by: f64) {
+    exec(
+        h,
+        Command::SlipClip {
+            item: id,
+            delta: dur(by),
+        },
+    );
+}
+
 #[test]
 fn captions_placed_from_a_clip_are_heard_in_it_and_others_in_nothing() {
     let (mut h, clip, lane) = captioned();
@@ -322,6 +332,25 @@ fn a_trim_hides_what_it_cuts_away_and_cuts_what_it_cuts_through() {
     assert!(item(&h, clip).unheard.is_empty());
     let (_, back) = saying(&h, lane, "three four");
     assert_eq!(back.offset, Tick::ZERO);
+}
+
+#[test]
+fn a_slip_moves_heard_captions_and_hides_moments_outside_the_window() {
+    let (mut h, clip, lane) = captioned();
+    trim(&mut h, clip, Edge::Tail, -8.0);
+
+    slip(&mut h, clip, 0.5);
+    assert_eq!(
+        captions(&h, lane),
+        [
+            seen(2.0, 2.5, "one two", Some(clip)),
+            seen(2.5, 3.5, "three four", Some(clip)),
+        ]
+    );
+
+    slip(&mut h, clip, 2.0);
+    assert_eq!(captions(&h, lane), [seen(2.5, 3.5, "five six", Some(clip))]);
+    assert_eq!(item(&h, clip).unheard.len(), 3);
 }
 
 #[test]

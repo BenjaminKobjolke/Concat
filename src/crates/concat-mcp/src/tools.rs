@@ -296,6 +296,12 @@ pub fn catalogue() -> Vec<Tool> {
             "trimClip",
         ),
         command(
+            "clip_slip",
+            "Slip a clip's contents",
+            "Shifts which part of the source a clip shows by `delta` seconds while keeping its timeline position and length unchanged. Positive values show later content; the shift is limited by the source media's available range.",
+            "slipClip",
+        ),
+        command(
             "clips_split",
             "Split clips",
             "Cuts each named clip in two at `time` seconds on the timeline. The first part keeps the id; the second gets a new one. Clips the time does not fall inside are left alone.",
@@ -1208,6 +1214,10 @@ mod tests {
             (
                 "clip_trim",
                 json!({ "path": "/tmp/Cut", "clipId": "c1", "edge": "end", "delta": -1.0, "ripple": true }),
+            ),
+            (
+                "clip_slip",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "delta": 1.0 }),
             ),
             (
                 "clips_split",

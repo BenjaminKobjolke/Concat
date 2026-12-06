@@ -518,6 +518,11 @@ pub enum Gesture {
         /// The pointer has left the dead zone around the press.
         started: bool,
     },
+    Slip {
+        clip: String,
+        /// The pointer has left the dead zone around the press.
+        started: bool,
+    },
     /// Dragging a transition's duration handle on the timeline.
     TransitionResize {
         clip: String,
@@ -2002,6 +2007,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::MoveClips { .. } => "Move",
         Command::MoveClipsToNewTrack { .. } => "Move to a new lane",
         Command::TrimClip { .. } => "Trim",
+        Command::SlipClip { .. } => "Slip",
         Command::SplitClips { .. } => "Split",
         Command::DuplicateClips { .. } => "Duplicate",
         Command::ReplaceClipMedia { .. } => "Replace clip's file",
@@ -2193,6 +2199,12 @@ fn command_words(command: &Command) -> String {
             let how = if *ripple { ", rippling" } else { "" };
             format!(
                 "{kind} a clip's {edge} by {:+.2} s{how}",
+                doc_view::dur_secs(*delta)
+            )
+        }
+        Command::SlipClip { delta, .. } => {
+            format!(
+                "{kind} a clip's contents by {:+.2} s",
                 doc_view::dur_secs(*delta)
             )
         }

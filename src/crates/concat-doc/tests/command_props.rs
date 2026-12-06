@@ -41,6 +41,7 @@ enum Op {
     Title(u8, u8, bool),
     Move(Index, u8, Index),
     Trim(Index, bool, i8, bool),
+    Slip(Index, i8),
     Split(Index, u8),
     Merge(Index),
     Duplicate(Index),
@@ -70,6 +71,7 @@ fn op() -> impl Strategy<Value = Op> {
         2 => (0..40u8, 1..20u8, any::<bool>()).prop_map(|(a, b, c)| Op::Title(a, b, c)),
         4 => (i(), 0..40u8, i()).prop_map(|(a, b, c)| Op::Move(a, b, c)),
         4 => (i(), any::<bool>(), any::<i8>(), any::<bool>()).prop_map(|(a, b, c, d)| Op::Trim(a, b, c, d)),
+        2 => (i(), any::<i8>()).prop_map(|(a, b)| Op::Slip(a, b)),
         4 => (i(), 0..60u8).prop_map(|(a, b)| Op::Split(a, b)),
         2 => i().prop_map(Op::Merge),
         2 => i().prop_map(Op::Duplicate),
@@ -158,6 +160,10 @@ fn command(m: &Model, op: &Op) -> Option<Command> {
             edge: if *head { Edge::Head } else { Edge::Tail },
             delta: TickDur::new(i64::from(*by) * QUARTER / 8),
             ripple: *ripple,
+        },
+        Op::Slip(item, by) => Command::SlipClip {
+            item: pick(&items(m), item)?,
+            delta: TickDur::new(i64::from(*by) * QUARTER / 8),
         },
         Op::Split(item, at) => Command::SplitClips {
             items: vec![pick(&items(m), item)?],

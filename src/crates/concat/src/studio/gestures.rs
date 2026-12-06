@@ -79,6 +79,13 @@ impl Studio {
 
         self.begin_echo();
         if edge >= 0 && self.selection.len() <= 1 {
+            if edge == 3 {
+                self.gesture = Gesture::Slip {
+                    clip: id.to_owned(),
+                    started: false,
+                };
+                return;
+            }
             self.gesture = Gesture::Trim {
                 clip: id.to_owned(),
                 edge: if edge == 0 { Edge::Start } else { Edge::End },
@@ -127,7 +134,9 @@ impl Studio {
     /// The pointer moved: the echo follows it.
     pub fn clip_dragged(&mut self, seconds: f32, pixels: f32) {
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
-        if let Gesture::Move { started, .. } | Gesture::Trim { started, .. } = &mut gesture
+        if let Gesture::Move { started, .. }
+        | Gesture::Trim { started, .. }
+        | Gesture::Slip { started, .. } = &mut gesture
             && !*started
         {
             if in_dead_zone(seconds, pixels, self.lanes.seconds_per_pixel) {
@@ -249,6 +258,21 @@ impl Studio {
                     }
                 }
             }
+            Gesture::Slip { clip, .. } => {
+                let Some(item) = doc_view::parse::<ItemId>(clip) else {
+                    self.gesture = gesture;
+                    return;
+                };
+                let command = doc_view::sweep_strays(
+                    &self.document,
+                    Command::SlipClip {
+                        item,
+                        delta: doc_view::dur(f64::from(seconds)),
+                    },
+                    &[item],
+                );
+                self.preview_edit(&command);
+            }
             Gesture::TransitionResize {
                 clip,
                 original_duration,
@@ -355,6 +379,26 @@ impl Studio {
                     {
                         self.seek(start as f32);
                     }
+                }
+            }
+            Gesture::Slip { clip, .. } => {
+                let Some(id) = doc_view::parse::<ItemId>(&clip) else {
+                    return;
+                };
+                let (Some(after), Some(before)) = (
+                    doc_view::item(&echo, id),
+                    doc_view::item(self.committed(), id),
+                ) else {
+                    return;
+                };
+                let delta = after.offset - before.offset;
+                if delta != TickDur::ZERO {
+                    let command = doc_view::sweep_strays(
+                        &self.document,
+                        Command::SlipClip { item: id, delta },
+                        &[id],
+                    );
+                    self.apply(command);
                 }
             }
             Gesture::TransitionResize {

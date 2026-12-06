@@ -2057,6 +2057,10 @@ pub enum Command {
         #[serde(default)]
         ripple: bool,
     },
+    SlipClip {
+        clip_id: String,
+        delta: f64,
+    },
     SplitClips {
         clip_ids: Vec<String>,
         time: f64,
@@ -2969,6 +2973,10 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
             delta: distance(*delta, "delta")?,
             ripple: *ripple,
         },
+        W::SlipClip { clip_id, delta } => D::SlipClip {
+            item: id(clip_id)?,
+            delta: distance(*delta, "delta")?,
+        },
         W::SplitClips { clip_ids, time } => D::SplitClips {
             items: ids(clip_ids)?,
             at: place(*time, "time")?,
@@ -3222,6 +3230,33 @@ mod tests {
         let title = title.expect("a look");
         assert_eq!(title.content, "Hello");
         assert_eq!(title.font_family, m::Title::default().font_family);
+    }
+
+    #[test]
+    fn a_slip_command_reads_and_translates_its_delta() {
+        let command: Command = serde_json::from_value(serde_json::json!({
+            "op": "slipClip", "clipId": "c1", "delta": 1.25
+        }))
+        .expect("reads");
+        let document = concat_doc::Document::<Model>::new();
+        let doc::Command::SlipClip { item, delta } =
+            to_doc(&document, &command).expect("translates")
+        else {
+            panic!("a slip");
+        };
+        assert_eq!(item, "c1".parse().expect("item id"));
+        assert_eq!(delta.display_seconds(), 1.25);
+    }
+
+    #[test]
+    fn a_non_finite_slip_delta_is_refused() {
+        let document = concat_doc::Document::<Model>::new();
+        let command = Command::SlipClip {
+            clip_id: "c1".to_owned(),
+            delta: f64::INFINITY,
+        };
+        let error = to_doc(&document, &command).expect_err("refused");
+        assert!(error.contains("delta"), "{error}");
     }
 
     #[test]

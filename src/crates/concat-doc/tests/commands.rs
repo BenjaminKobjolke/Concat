@@ -1030,6 +1030,93 @@ fn a_head_trim_moves_the_window_and_the_start() {
 }
 
 #[test]
+fn a_slip_keeps_the_clip_in_place_and_inside_the_file() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 10.0));
+    let one = clip_at(&mut h, a, 2.0);
+    exec(
+        &mut h,
+        Command::TrimClip {
+            item: one,
+            edge: Edge::Tail,
+            delta: dur(-8.0),
+            ripple: false,
+        },
+    );
+
+    let steps = h.undo_len();
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: one,
+            delta: dur(1.0),
+        },
+    );
+    let slipped = item(&h, one);
+    assert_eq!(slipped.start, secs(2.0));
+    assert_eq!(slipped.len, len(2.0));
+    assert_eq!(slipped.offset, secs(1.0));
+    assert_eq!(h.undo_len(), steps + 1, "one slip is one undo step");
+
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: one,
+            delta: dur(50.0),
+        },
+    );
+    assert_eq!(item(&h, one).offset, secs(8.0), "stops at the file's end");
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: one,
+            delta: dur(-50.0),
+        },
+    );
+    assert_eq!(
+        item(&h, one).offset,
+        Tick::ZERO,
+        "stops at the file's start"
+    );
+}
+
+#[test]
+fn slip_leaves_titles_and_unknown_items_unchanged() {
+    let mut h = project();
+    let title: ItemId = created(&exec(
+        &mut h,
+        Command::AddTextClip {
+            start: secs(1.0),
+            len: Some(len(2.0)),
+            lane: None,
+            above: true,
+            offset_y: None,
+            title: None,
+        },
+    ));
+    let before = item(&h, title);
+    let revision = h.current().revision();
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: title,
+            delta: dur(1.0),
+        },
+    );
+    assert_eq!(item(&h, title), before);
+    assert_eq!(h.current().revision(), revision);
+
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: placeholder(),
+            delta: dur(1.0),
+        },
+    );
+    assert_eq!(h.current().revision(), revision);
+}
+
+#[test]
 fn a_head_trim_with_ripple_keeps_the_start() {
     let mut h = project();
     let a = add_media(&mut h, video("a", 2.0));

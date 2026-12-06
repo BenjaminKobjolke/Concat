@@ -638,8 +638,11 @@ component Clip inherits Rectangle {
                 self.origin-y = self.absolute-position.y + self.mouse-y;
                 self.travelled = false;
                 self.on-edge = root.edge-at >= 0;
+                // 3 is an Alt + body press; edge codes 0 and 1 still trim.
+                let edge = root.edge-at == -1 && event.modifiers.alt
+                    && root.tool == TimelineTool.select ? 3 : root.edge-at;
                 root.pressed(event.modifiers.shift || event.modifiers.control
-                    || event.modifiers.meta, root.edge-at);
+                    || event.modifiers.meta, edge);
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 // Only a release ends it. Slint delivers `move` here too, so a
@@ -1641,6 +1644,7 @@ export component Lanes inherits Rectangle {
             // click near the lanes' edge scrolled the view and moved the
             // clip by the last drag's distance.
             // https://github.com/jub0t/Concat/issues/247
+            // edge: -1 body move, 0/1 trim, 2 transition resize, 3 Alt + body slip.
             pressed(additive, edge) => {
                 root.press-scroll = root.scroll-left;
                 root.drag-seconds = 0;
