@@ -67,8 +67,11 @@ change.
    `scripts/readme/gen.py`, and run `python3 scripts/readme/gen.py`. The app
    and the READMEs speak the same languages, one for one.
 4. Run `python3 scripts/locales.py --check`. It lists every line each
-   locale still lacks, refuses a key nothing in the source asks for, and
-   fails on a locale with no README or a README with no locale.
+   locale still lacks, checks that every key used in code has English in
+   `en.json`, and fails on a locale with no README or a README with no locale.
+   The English catalog is authoritative: unused English entries stay until
+   explicitly removed, while translated entries absent from English are
+   dropped when the catalogs are regenerated.
 5. Open a pull request. Corrections to the languages Concat already ships
    are just as welcome as new ones.
 

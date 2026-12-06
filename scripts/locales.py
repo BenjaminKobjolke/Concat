@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The interface's string inventory, and the check that every locale keeps up.
 
-    scripts/locales.py            # bring locales/en.json up to date with the
-                                  # source, and drop lines no source asks for
+    scripts/locales.py            # keep translated catalogs in step with en.json
     scripts/locales.py --check    # report what each locale lacks; exit 1 on
                                   # anything out of step, and on a language
                                   # the app and the READMEs do not both have
@@ -22,7 +21,9 @@ Effects, filters, transitions and text presets are data, not interface:
 their words are always the English their manifests write, and have no
 lines here.
 
-en.json is the inventory a translator starts from; see TRANSLATING.md.
+en.json is the complete inventory a translator starts from; see TRANSLATING.md.
+Code references must have English entries, but unused English entries stay
+until explicitly removed from the catalog.
 
 The app speaks the languages the READMEs are written in, one for one:
 every `locales/<code>.json` is compiled in through `BUILT_IN` in
@@ -140,18 +141,14 @@ def write(path: pathlib.Path, data: dict) -> None:
 
 
 def inventory() -> tuple[dict[str, str], list[str]]:
-    """en.json as the source has it, and what cannot be made so: a key used
-    in code whose English nobody has written, or a literal in a call that
-    is not a key."""
+    """Return the authored English catalog and errors in code references."""
     current = read(LOCALES / "en.json")
     problems = []
-    wanted: dict[str, str] = {}
+    wanted = {key: value for key, value in current.items() if key != "_"}
     for key in sorted(code_keys()):
         if not KEY.match(key):
             problems.append(f"not a key: {key!r} - calls take a key such as \"common.export\"")
-        elif key in current:
-            wanted[key] = current[key]
-        else:
+        elif key not in wanted:
             problems.append(f"no English: {key!r} - add it to en.json")
     return wanted, problems
 
@@ -246,8 +243,7 @@ def main() -> int:
         return 1 if apart else failed
     write(LOCALES / "en.json", {"_": {"name": "English"}, **wanted})
     print(f"{len(wanted)} strings in {LOCALES / 'en.json'}")
-    # A line for a string the interface no longer has is dropped: the
-    # translation has nothing left to be of.
+    # Translations absent from the English catalog are stale and are dropped.
     for path in sorted(LOCALES.glob("*.json")):
         if path.name == "en.json":
             continue
