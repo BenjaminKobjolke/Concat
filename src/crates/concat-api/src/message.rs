@@ -223,6 +223,12 @@ pub enum Request {
         /// The job [`Started`] named.
         job: String,
     },
+    /// How a transcription is going or ended, including what it heard.
+    #[serde(rename = "captions.status")]
+    CaptionsStatus {
+        /// The job [`Started`] named.
+        job: String,
+    },
     /// Hears what is said in one clip, with a speech model that is
     /// installed, as a job: [`Event::CaptionsProgress`] as it goes, ending
     /// in [`Event::CaptionsDone`] with what was heard or
@@ -783,6 +789,8 @@ pub enum Reply {
     Started(Started),
     /// [`Request::ExportStatus`].
     Job(JobStatus),
+    /// [`Request::CaptionsStatus`].
+    CaptionsStatus(CaptionsStatus),
     /// [`Request::PreviewFrame`] with an output: the file written.
     Written(Written),
     /// [`Request::PreviewFrame`] without one: the picture itself.
@@ -1100,6 +1108,43 @@ pub enum JobState {
     /// Stopped by [`Request::ExportCancel`].
     Cancelled,
     /// Ended without its file; `error` says why.
+    Failed,
+}
+
+/// How a transcription job stands, with the words it heard once done.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionsStatus {
+    /// The job's name.
+    pub job: String,
+    /// The project it works on.
+    pub path: String,
+    /// Running, done, or failed (including cancelled).
+    pub state: CaptionsStatusState,
+    /// How far along the current stage is, `0..=1`; 1 once done.
+    pub fraction: f64,
+    /// Why it failed, or that it was cancelled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ApiError>,
+    /// The clip heard, once done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_id: Option<String>,
+    /// What was heard, in order, once done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<Vec<CaptionSegment>>,
+}
+
+/// The three outcomes surfaced by `captions.status`.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptionsStatusState {
+    /// The transcription is in progress.
+    Running,
+    /// The words are ready.
+    Done,
+    /// The transcription failed or was cancelled.
     Failed,
 }
 

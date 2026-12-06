@@ -13,9 +13,9 @@ use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 
 use crate::message::{
-    API_VERSION, ApiError, CaptionInfo, CaptionStyleInfo, CaptionsEdited, ClipBounds, Done,
-    ErrorCode, Event, JobStatus, ModelsInfo, PackageInfo, PeaksInfo, Picture, Request, ShapeCard,
-    Started, VersionInfo, Written,
+    API_VERSION, ApiError, CaptionInfo, CaptionStyleInfo, CaptionsEdited, CaptionsStatus,
+    ClipBounds, Done, ErrorCode, Event, JobStatus, ModelsInfo, PackageInfo, PeaksInfo, Picture,
+    Request, ShapeCard, Started, VersionInfo, Written,
 };
 
 /// Where the published document lives: the website (ConcatApp/website)
@@ -106,6 +106,7 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "media.filmstrip" => of::<Picture>(generator),
         "media.peaks" => of::<PeaksInfo>(generator),
         "export.status" => of::<JobStatus>(generator),
+        "captions.status" => of::<CaptionsStatus>(generator),
         "preview.frame" => json!({
             "description": "The file written when the request names an `output`; the picture itself when it does not.",
             "oneOf": [of::<Written>(generator), of::<Picture>(generator)]
@@ -156,6 +157,7 @@ mod tests {
         assert_eq!(replies.len(), variants.len(), "every method is named");
         assert!(replies.contains_key("edit.apply") && replies.contains_key("preview.frame"));
         assert!(replies.contains_key("captions.styles"));
+        assert!(replies.contains_key("captions.status"));
         let defs = contract["$defs"].as_object().expect("defs");
         for name in [
             "Command",

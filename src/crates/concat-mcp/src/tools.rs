@@ -75,6 +75,8 @@ pub enum Action {
     Captions,
     /// `export.status` until the job ends or the time is up.
     ExportWait,
+    /// Wait for a transcription's captions.status to end.
+    CaptionsWait,
     /// `updateClip` with only a mask.
     Mask,
     /// `preview.frame`, as an image.
@@ -402,6 +404,22 @@ pub fn catalogue() -> Vec<Tool> {
             idempotent: false,
             action: Action::Captions,
         },
+        method(
+            "captions_transcribe",
+            "Transcribe a clip",
+            "Transcribes a clip with the installed speech model `model` (use an id from `models_list`), then returns its `job` id. Follow it with `captions_wait` to place the heard words on the timeline. One transcription runs at a time.",
+            "captions.transcribe",
+            Raw,
+        ),
+        Tool {
+            name: "captions_wait",
+            title: "Wait for a transcription",
+            description: "Waits for a transcription job to finish, up to timeoutSeconds (60 by default, 600 at most), reporting progress as it goes. When done, it places the heard words on the timeline in one undoable step by default; set place to false to return the segments only. Optional style and layout customize the captions. A timeout returns the running status; call captions_wait again. Cancelling this wait leaves transcription running.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::CaptionsWait,
+        },
         command(
             "keyframe_set",
             "Set a keyframe",
@@ -666,6 +684,33 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             });
             Some(schema)
         }
+        Action::CaptionsWait => {
+            let status = schemas.method("captions.status")?;
+            let place = schemas.method("captions.place")?;
+            Some(json!({
+                "type": "object",
+                "properties": {
+                    "path": place.pointer("/properties/path")?.clone(),
+                    "job": status.pointer("/properties/job")?.clone(),
+                    "timeoutSeconds": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": WAIT_LONGEST,
+                        "default": WAIT_DEFAULT,
+                        "description": "How long to wait, in seconds.",
+                    },
+                    "place": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Whether to place the heard captions on the timeline.",
+                    },
+                    "style": place.pointer("/properties/style")?.clone(),
+                    "layout": place.pointer("/properties/layout")?.clone(),
+                },
+                "required": ["path", "job"],
+                "additionalProperties": false,
+            }))
+        }
         Action::PreviewFrame => schemas.method("preview.frame"),
         Action::Mask => {
             let update = schemas.command("updateClip")?;
@@ -776,6 +821,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
+        Action::CaptionsWait => {
+            captions_wait(arguments, backend, context.cancelled, context.progress)
+        }
         Action::PreviewFrame => preview(arguments, backend),
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
@@ -948,6 +996,125 @@ fn export_wait(
     }
 }
 
+/// `captions_wait`: transcription status, then one undoable placement.
+fn captions_wait(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let fields = arguments
+        .as_object_mut()
+        .ok_or_else(|| ApiError::invalid("invalid arguments: the arguments are an object"))?;
+    let timeout = match fields.remove("timeoutSeconds") {
+        None | Some(Value::Null) => WAIT_DEFAULT,
+        Some(value) => value
+            .as_f64()
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .ok_or_else(|| {
+                ApiError::invalid("invalid arguments: timeoutSeconds is a number of seconds")
+            })?
+            .min(WAIT_LONGEST),
+    };
+    let place = match fields.remove("place") {
+        None | Some(Value::Null) => true,
+        Some(Value::Bool(place)) => place,
+        Some(_) => return Err(ApiError::invalid("invalid arguments: place is a boolean")),
+    };
+    let path = fields
+        .remove("path")
+        .filter(Value::is_string)
+        .ok_or_else(|| ApiError::invalid("invalid arguments: path is a string"))?;
+    let job = fields
+        .remove("job")
+        .filter(Value::is_string)
+        .ok_or_else(|| ApiError::invalid("invalid arguments: job is a string"))?;
+    let style = fields.remove("style");
+    let layout = fields.remove("layout");
+    if let Some(unknown) = fields.keys().next() {
+        return Err(ApiError::invalid(format!(
+            "invalid arguments: unknown field {unknown:?}"
+        )));
+    }
+
+    let status_request = request("captions.status", json!({ "job": job }))?;
+    let until = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut reported = -1.0_f64;
+    loop {
+        let mut current = backend.call(status_request.clone())?;
+        let running = current["state"] == "running";
+        if let Some(progress) = progress {
+            let fraction = current["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+            let overall = if running {
+                (fraction * 100.0).min(99.9)
+            } else {
+                100.0
+            };
+            if overall > reported {
+                reported = overall;
+                let state = current["state"].as_str().unwrap_or_default();
+                progress(
+                    (overall * 10.0).round() / 10.0,
+                    100.0,
+                    format!("{state} transcription"),
+                );
+            }
+        }
+        if !running {
+            if !place || current["state"] != "done" {
+                return Ok(Outcome::json(current));
+            }
+            if current["path"].as_str() != path.as_str() {
+                return Err(ApiError::invalid(
+                    "transcription job belongs to a different project path",
+                ));
+            }
+            let segments = current["segments"]
+                .as_array()
+                .cloned()
+                .ok_or_else(|| ApiError::failed("the completed transcription has no segments"))?;
+            let clip_id = current["clipId"]
+                .as_str()
+                .ok_or_else(|| ApiError::failed("the completed transcription has no clip id"))?;
+            let heard = segments
+                .iter()
+                .filter_map(|segment| segment["text"].as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let mut place_args = json!({
+                "path": path,
+                "clipId": clip_id,
+                "segments": segments,
+            });
+            let place_fields = place_args
+                .as_object_mut()
+                .expect("place arguments are an object");
+            if let Some(style) = style {
+                place_fields.insert("style".to_owned(), style);
+            }
+            if let Some(layout) = layout {
+                place_fields.insert("layout".to_owned(), layout);
+            }
+            let placed = backend.call(request("captions.place", place_args)?)?;
+            return Ok(Outcome::json(json!({
+                "text": heard,
+                "captions": summary::view(&placed),
+            })));
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "stopped waiting; the transcription goes on",
+            ));
+        }
+        if Instant::now() >= until {
+            current["note"] = json!("still running: call captions_wait again");
+            return Ok(Outcome::json(current));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
 /// `preview_frame`: the picture as an image, or the file written.
 fn preview(mut arguments: Value, backend: &mut dyn Backend) -> Result<Outcome, ApiError> {
     let wants_file = arguments
@@ -1087,6 +1254,14 @@ mod tests {
                 json!({ "path": "/tmp/Cut", "captions": [{ "start": 0.0, "end": 1.5, "text": "Hi" }], "style": { "color": "#ffff00" }, "offsetY": 0.3 }),
             ),
             (
+                "captions_transcribe",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "model": "small.en" }),
+            ),
+            (
+                "captions_wait",
+                json!({ "path": "/tmp/Cut", "job": "j1", "timeoutSeconds": 5 }),
+            ),
+            (
                 "keyframe_set",
                 json!({ "path": "/tmp/Cut", "clipId": "c1", "property": "scale", "at": 0.0, "value": 1.0, "ease": [0.42, 0.0, 0.58, 1.0] }),
             ),
@@ -1207,6 +1382,15 @@ mod tests {
                         .map(|fields| fields.remove("timeoutSeconds"));
                     request("export.status", sample)
                 }
+                Action::CaptionsWait => {
+                    let mut sample = sample.clone();
+                    if let Some(fields) = sample.as_object_mut() {
+                        for field in ["path", "timeoutSeconds", "place", "style", "layout"] {
+                            fields.remove(field);
+                        }
+                    }
+                    request("captions.status", sample)
+                }
                 Action::PreviewFrame => request("preview.frame", sample.clone()),
                 Action::Mask => mask(sample.clone()),
             };
@@ -1241,6 +1425,186 @@ mod tests {
     /// An export that mixes sound and muxes it reports the stages the
     /// exporter names - "rendering", "mixing audio", "muxing" - and the
     /// wait's progress climbs through them to the end.
+    struct CaptionStatuses {
+        statuses: std::collections::VecDeque<Value>,
+        calls: Vec<Request>,
+    }
+
+    impl Backend for CaptionStatuses {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            self.calls.push(request.clone());
+            match request {
+                Request::CaptionsStatus { .. } => {
+                    let status = if self.statuses.len() > 1 {
+                        self.statuses.pop_front()
+                    } else {
+                        self.statuses.front().cloned()
+                    };
+                    Ok(status.expect("a captions status"))
+                }
+                Request::CaptionsPlace { segments, .. } => {
+                    Ok(json!({ "placed": true, "segments": segments }))
+                }
+                other => panic!(
+                    "unexpected request: {}",
+                    serde_json::to_string(&other).unwrap()
+                ),
+            }
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "test" })
+        }
+    }
+
+    fn captions_status(state: &str, fraction: f64) -> Value {
+        json!({
+            "path": "/tmp/Cut",
+            "state": state,
+            "fraction": fraction,
+            "clipId": if state == "done" { Some("c1") } else { None },
+            "segments": if state == "done" {
+                Some(vec![json!({ "start": 0.25, "end": 1.5, "text": "hello there" })])
+            } else {
+                None
+            },
+        })
+    }
+
+    #[test]
+    fn captions_wait_rejects_a_different_project_before_placing() {
+        let mut backend = CaptionStatuses {
+            statuses: [captions_status("done", 1.0)].into(),
+            calls: Vec::new(),
+        };
+        let cancelled = AtomicBool::new(false);
+        let outcome = Toolbox::new()
+            .call(
+                "captions_wait",
+                json!({ "path": "/tmp/Other", "job": "j1" }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("tool exists");
+
+        assert!(outcome.is_error);
+        assert!(
+            backend
+                .calls
+                .iter()
+                .all(|call| !matches!(call, Request::CaptionsPlace { .. }))
+        );
+    }
+
+    #[test]
+    fn captions_wait_reports_progress_then_places_the_heard_segments() {
+        let mut backend = CaptionStatuses {
+            statuses: [
+                captions_status("running", 0.25),
+                captions_status("done", 1.0),
+            ]
+            .into(),
+            calls: Vec::new(),
+        };
+        let seen = std::cell::RefCell::new(Vec::new());
+        let report = |done: f64, total: f64, _: String| seen.borrow_mut().push((done, total));
+        let cancelled = AtomicBool::new(false);
+        let outcome = Toolbox::new()
+            .call(
+                "captions_wait",
+                json!({ "path": "/tmp/Cut", "job": "j1", "timeoutSeconds": 1 }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &cancelled,
+                    progress: Some(&report),
+                },
+            )
+            .expect("tool exists");
+
+        assert!(!outcome.is_error);
+        assert_eq!(*seen.borrow(), vec![(25.0, 100.0), (100.0, 100.0)]);
+        assert_eq!(outcome.structured.as_ref().unwrap()["text"], "hello there");
+        assert!(backend.calls.iter().any(|call| matches!(
+            call,
+            Request::CaptionsPlace { segments, .. }
+                if segments == &[concat_api::CaptionSegment {
+                    start: 0.25,
+                    end: 1.5,
+                    text: "hello there".to_owned(),
+                    words: None,
+                }]
+        )));
+        assert_eq!(
+            backend
+                .calls
+                .iter()
+                .filter(|call| matches!(call, Request::CaptionsPlace { .. }))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn captions_wait_can_return_segments_without_placing() {
+        let mut backend = CaptionStatuses {
+            statuses: [captions_status("done", 1.0)].into(),
+            calls: Vec::new(),
+        };
+        let cancelled = AtomicBool::new(false);
+        let outcome = Toolbox::new()
+            .call(
+                "captions_wait",
+                json!({ "path": "/tmp/Cut", "job": "j1", "place": false }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("tool exists");
+
+        assert!(!outcome.is_error);
+        assert!(outcome.structured.as_ref().unwrap()["segments"].is_array());
+        assert!(
+            !backend
+                .calls
+                .iter()
+                .any(|call| matches!(call, Request::CaptionsPlace { .. }))
+        );
+    }
+
+    #[test]
+    fn captions_wait_timeout_returns_a_note_to_call_it_again() {
+        let mut backend = CaptionStatuses {
+            statuses: [captions_status("running", 0.2)].into(),
+            calls: Vec::new(),
+        };
+        let cancelled = AtomicBool::new(false);
+        let outcome = Toolbox::new()
+            .call(
+                "captions_wait",
+                json!({ "path": "/tmp/Cut", "job": "j1", "timeoutSeconds": 0 }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("tool exists");
+
+        assert!(!outcome.is_error);
+        assert_eq!(outcome.structured.as_ref().unwrap()["state"], "running");
+        assert!(
+            outcome.structured.as_ref().unwrap()["note"]
+                .as_str()
+                .unwrap()
+                .contains("captions_wait")
+        );
+    }
+
     #[test]
     fn export_wait_progress_follows_the_stages_the_exporter_reports() {
         let running = |stage: &str, frame: i64, total: i64| {

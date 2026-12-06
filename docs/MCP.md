@@ -65,7 +65,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Media | `media_probe`, `media_import` |
 | Editing | `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_move_to_new_lane`, `clips_remove`, `clip_update`, `clip_transform`, `clip_speed`, `clip_frame`, `track_add`, `timeline_linkage` |
 | Picture | `clip_masks`, `mask_key_set`, `clip_stabilize`, `timeline_background` |
-| Titles and captions | `title_add`, `shapes_list` (the Stickers cards and the style each places), `title_style_words` (some words in another colour, weight, size...), `title_clear_word_styles`, `captions_add` (on a caption lane of their own; restyle them all with `edit_apply` and `setCaptionLook`) |
+| Titles and captions | `title_add`, `shapes_list` (the Stickers cards and the style each places), `title_style_words` (some words in another colour, weight, size...), `title_clear_word_styles`, `captions_add` (on a caption lane of their own; restyle them all with `edit_apply` and `setCaptionLook`), `captions_transcribe`, `captions_wait` |
 | Keyframes and effects | `keyframe_set`, `keyframe_clear`, `effects_list`, `effect_layer_add`, `effect_key_set` |
 | Anything else | `edit_apply` (any edit command, or a batch of them as one undo step), `edit_undo`, `edit_redo` |
 | Templates | `template_list`, `template_instantiate` |
@@ -73,6 +73,13 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Looking | `preview_frame` (the composited frame as an image), `project_cover` (the project's cover as a PNG), `clips_bounds` (where each title and shape is drawn) |
 
 Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
+
+To transcribe a clip, install a speech model in Concat's Transcriber settings, then call `captions_transcribe` with the project `path`, the clip's `clipId` from `timeline_read`, and a model id from `models_list`. It returns a `job` id; call `captions_wait` with the same project path and job id. The wait reports progress and places the heard words on a caption lane in one undo step. There is one transcription at a time. Set `place: false` to review the segments without placing them; if the wait times out, call it again. Cancelling the wait does not stop the transcription.
+
+```json
+{"name":"captions_transcribe","arguments":{"path":"/home/me/Cut","clipId":"c1","model":"small.en"}}
+{"name":"captions_wait","arguments":{"path":"/home/me/Cut","job":"j1"}}
+```
 
 ## Protocol
 

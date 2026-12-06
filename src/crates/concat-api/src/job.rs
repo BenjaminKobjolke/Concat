@@ -15,11 +15,14 @@
 //! window, so "cancel whatever is in the slot" could stop the window's
 //! export; the flags kept here are only the API's.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::message::{ApiError, ErrorCode, Event, JobState, JobStatus};
+use crate::message::{
+    ApiError, CaptionSegment, CaptionsStatus, CaptionsStatusState, ErrorCode, Event, JobState,
+    JobStatus,
+};
 
 /// How many finished jobs are remembered, oldest forgotten first.
 const FINISHED_KEPT: usize = 32;
@@ -36,8 +39,18 @@ struct Inner {
     running: BTreeMap<String, Arc<AtomicBool>>,
     /// Running jobs' states, by name.
     states: BTreeMap<String, JobStatus>,
+    /// Jobs whose result can be read through `captions.status`.
+    caption_jobs: BTreeSet<String>,
+    /// Completed transcription details, bounded by `finished`.
+    captions: BTreeMap<String, CaptionsResult>,
     /// Finished jobs, in the order they finished.
     finished: VecDeque<JobStatus>,
+}
+
+#[derive(Clone)]
+struct CaptionsResult {
+    clip_id: String,
+    segments: Vec<CaptionSegment>,
 }
 
 impl Book {
@@ -49,7 +62,19 @@ impl Book {
 
     /// A job has begun, stopped by `cancel`.
     pub(crate) fn start(&self, status: JobStatus, cancel: Arc<AtomicBool>) {
+        self.start_job(status, cancel, false);
+    }
+
+    /// A transcription has begun, stopped by `cancel`.
+    pub(crate) fn start_captions(&self, status: JobStatus, cancel: Arc<AtomicBool>) {
+        self.start_job(status, cancel, true);
+    }
+
+    fn start_job(&self, status: JobStatus, cancel: Arc<AtomicBool>, captions: bool) {
         let mut inner = self.inner();
+        if captions {
+            inner.caption_jobs.insert(status.job.clone());
+        }
         inner.running.insert(status.job.clone(), cancel);
         inner.states.insert(status.job.clone(), status);
     }
@@ -59,6 +84,15 @@ impl Book {
     pub(crate) fn record(&self, event: &Event) {
         let mut inner = self.inner();
         let job = event.job().to_owned();
+        let captions = match event {
+            Event::CaptionsDone {
+                clip_id, segments, ..
+            } => Some(CaptionsResult {
+                clip_id: clip_id.clone(),
+                segments: segments.clone(),
+            }),
+            _ => None,
+        };
         let Some(status) = inner.states.get_mut(&job) else {
             return;
         };
@@ -154,8 +188,14 @@ impl Book {
             inner.running.remove(&job);
             if let Some(done) = inner.states.remove(&job) {
                 inner.finished.push_back(done);
+                if let Some(captions) = captions {
+                    inner.captions.insert(job.clone(), captions);
+                }
                 while inner.finished.len() > FINISHED_KEPT {
-                    inner.finished.pop_front();
+                    if let Some(forgotten) = inner.finished.pop_front() {
+                        inner.captions.remove(&forgotten.job);
+                        inner.caption_jobs.remove(&forgotten.job);
+                    }
                 }
             }
         }
@@ -184,6 +224,36 @@ impl Book {
                 .rev()
                 .find(|status| status.job == job)
                 .cloned()
+        })
+    }
+
+    /// The status and completed result for a transcription job.
+    pub(crate) fn captions_status(&self, job: &str) -> Option<CaptionsStatus> {
+        let inner = self.inner();
+        if !inner.caption_jobs.contains(job) {
+            return None;
+        }
+        let status = inner.states.get(job).cloned().or_else(|| {
+            inner
+                .finished
+                .iter()
+                .rev()
+                .find(|status| status.job == job)
+                .cloned()
+        })?;
+        let result = inner.captions.get(job);
+        Some(CaptionsStatus {
+            job: status.job,
+            path: status.path,
+            state: match status.state {
+                JobState::Running => CaptionsStatusState::Running,
+                JobState::Done => CaptionsStatusState::Done,
+                JobState::Cancelled | JobState::Failed => CaptionsStatusState::Failed,
+            },
+            fraction: status.fraction,
+            error: status.error,
+            clip_id: result.map(|result| result.clip_id.clone()),
+            segments: result.map(|result| result.segments.clone()),
         })
     }
 

@@ -63,10 +63,10 @@ pub use wire::{Command, VideoSettings};
 
 pub use message::{
     API_VERSION, ApiError, CaptionEditOp, CaptionInfo, CaptionLayoutChange, CaptionLayoutInfo,
-    CaptionSegment, CaptionStyleInfo, CaptionWord, CaptionWordInfo, CaptionsEdited, ClipBounds,
-    Dirs, Done, EditorView, ErrorCode, Event, ExportSpec, Fill, JobState, JobStatus, ModelInfo,
-    ModelsInfo, PackageInfo, ParamInfo, PeaksInfo, Picture, Reply, Request, Response, SettingsView,
-    ShapeCard, Started, VersionInfo, VoiceItem, Written,
+    CaptionSegment, CaptionStyleInfo, CaptionWord, CaptionWordInfo, CaptionsEdited, CaptionsStatus,
+    CaptionsStatusState, ClipBounds, Dirs, Done, EditorView, ErrorCode, Event, ExportSpec, Fill,
+    JobState, JobStatus, ModelInfo, ModelsInfo, PackageInfo, ParamInfo, PeaksInfo, Picture, Reply,
+    Request, Response, SettingsView, ShapeCard, Started, VersionInfo, VoiceItem, Written,
 };
 
 /// The export sheet's middle quality, and what an export gets when the
@@ -370,6 +370,17 @@ impl Api {
             ApiError::new(
                 ErrorCode::NotFound,
                 format!("no job {job}: it never ran, or ended long ago"),
+            )
+        })
+    }
+
+    /// [`Request::CaptionsStatus`].
+    pub fn captions_status(&mut self, job: &str) -> Result<CaptionsStatus, ApiError> {
+        self.jobs.reap(&self.book);
+        self.book.captions_status(job).ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::NotFound,
+                format!("no transcription {job}: it never ran, or ended long ago"),
             )
         })
     }
@@ -783,6 +794,9 @@ impl Api {
                 Ok(Reply::Done(Done {}))
             }
             Request::ExportStatus { job } => Ok(Reply::Job(self.job_status(&job)?)),
+            Request::CaptionsStatus { job } => {
+                Ok(Reply::CaptionsStatus(self.captions_status(&job)?))
+            }
             Request::PreviewFrame {
                 path,
                 time,
@@ -1419,7 +1433,7 @@ impl Api {
         let transcriber = Arc::clone(&self.transcriber);
         let dirs = self.dirs.clone();
         let events = Arc::clone(&self.events);
-        self.background(started, "transcription", move || {
+        self.background(started, "transcription", true, move || {
             let said = {
                 let (job, path, events) = (job.clone(), project_path.clone(), Arc::clone(&events));
                 move |stage: concat_speech::JobStage| {
@@ -1705,11 +1719,16 @@ impl Api {
         &mut self,
         started: Started,
         label: &'static str,
+        captions: bool,
         work: impl FnOnce() -> Event + Send + 'static,
     ) -> Result<Started, ApiError> {
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.book
-            .start(JobStatus::running(&started.job, &started.path, ""), cancel);
+        let status = JobStatus::running(&started.job, &started.path, "");
+        if captions {
+            self.book.start_captions(status, cancel);
+        } else {
+            self.book.start(status, cancel);
+        }
         let events = Arc::clone(&self.events);
         use concat_host::jobs::sched::{End, Job, Lane};
         let ticket = concat_host::jobs::scheduler().submit_then(
@@ -1747,7 +1766,7 @@ impl Api {
         let events = Arc::clone(&self.events);
         let transcriber = Arc::clone(&self.transcriber);
         let reader = Arc::clone(&self.speech);
-        self.background(started, "model download", move || {
+        self.background(started, "model download", false, move || {
             let progress = {
                 let (job, events) = (job.clone(), Arc::clone(&events));
                 move |step: concat_speech::DownloadProgress| {
@@ -1820,7 +1839,7 @@ impl Api {
         let dirs = self.dirs.clone();
         let events = Arc::clone(&self.events);
         let reader = Arc::clone(&self.speech);
-        self.background(started, "reading", move || {
+        self.background(started, "reading", false, move || {
             let progress = {
                 let (job, path, events) = (job.clone(), project.clone(), Arc::clone(&events));
                 move |stage: concat_speech::JobStage| {
@@ -1996,7 +2015,7 @@ impl Api {
         let clip_id = clip_id.to_owned();
         let events = Arc::clone(&self.events);
         let reversers = Arc::clone(&self.reversers);
-        self.background(started, "reverse", move || {
+        self.background(started, "reverse", false, move || {
             let mut last = -1.0f32;
             let mut progress = |fraction: f32| {
                 if fraction - last >= 0.01 {
@@ -3063,6 +3082,76 @@ mod tests {
             Response::Result(_) => panic!("worked, unexpectedly"),
             Response::Error(error) => error,
         }
+    }
+
+    fn transcription_job(api: &Api, job: &str) {
+        api.book.start_captions(
+            JobStatus::running(job, "/project", ""),
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
+    }
+
+    #[test]
+    fn captions_status_rejects_an_unknown_job() {
+        let (mut api, _, _) = api();
+        let error = err(api.dispatch(Request::CaptionsStatus {
+            job: "missing".to_owned(),
+        }));
+        assert_eq!(error.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn captions_status_keeps_the_heard_segments_when_done() {
+        let (mut api, _, _) = api();
+        transcription_job(&api, "j1");
+        let segments = vec![CaptionSegment {
+            start: 0.25,
+            end: 1.5,
+            text: "hello there".to_owned(),
+            words: None,
+        }];
+        api.book.record(&Event::CaptionsDone {
+            job: "j1".to_owned(),
+            path: "/project".to_owned(),
+            clip_id: "c1".to_owned(),
+            segments: segments.clone(),
+        });
+
+        let status = match ok(api.dispatch(Request::CaptionsStatus {
+            job: "j1".to_owned(),
+        })) {
+            Reply::CaptionsStatus(status) => status,
+            _ => panic!("not captions status"),
+        };
+        assert_eq!(status.state, CaptionsStatusState::Done);
+        assert_eq!(status.fraction, 1.0);
+        assert_eq!(status.clip_id.as_deref(), Some("c1"));
+        assert_eq!(status.segments, Some(segments));
+    }
+
+    #[test]
+    fn captions_status_keeps_a_failed_jobs_error() {
+        let (mut api, _, _) = api();
+        transcription_job(&api, "j1");
+        api.book.record(&Event::CaptionsFailed {
+            job: "j1".to_owned(),
+            path: "/project".to_owned(),
+            error: ApiError::failed("model unavailable"),
+        });
+
+        let status = match ok(api.dispatch(Request::CaptionsStatus {
+            job: "j1".to_owned(),
+        })) {
+            Reply::CaptionsStatus(status) => status,
+            _ => panic!("not captions status"),
+        };
+        assert_eq!(status.state, CaptionsStatusState::Failed);
+        assert_eq!(
+            status.error.map(|error| error.message),
+            Some("model unavailable".to_owned())
+        );
+        assert_eq!(status.clip_id, None);
+        assert_eq!(status.segments, None);
     }
 
     fn view(reply: Reply) -> EditorView {
