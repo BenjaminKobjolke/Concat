@@ -177,7 +177,6 @@ private fun SettingsRows(context: SettingsRowsContext) {
                 if (noLog) Text(stringResource(R.string.phoneSettings_noLog), color = Palette.muted, fontSize = 12.sp)
             }
             item { Spacer(Modifier.height(24.dp)) }
-        }
     }
 }
 
@@ -235,7 +234,7 @@ private fun Heading(text: String) =
     Text(text, color = Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
 
 @Composable
-private fun About(label: String, value: String) {
+internal fun About(label: String, value: String) {
     Row {
         Text(label, color = Palette.muted, fontSize = 13.sp, modifier = Modifier.width(88.dp))
         Text(value, color = Palette.text, fontSize = 13.sp)

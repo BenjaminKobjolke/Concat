@@ -99,33 +99,6 @@ internal fun ProjectsScreenDialogs(context: ProjectsScreenDialogContext) {
 
 
 @Composable
-private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Aspect) -> Unit) {
-    // A name of its own by default: a second "Untitled" would be refused as a folder that exists.
-    val initial = stringResource(R.string.phoneProjects_defaultName, SimpleDateFormat("MMM d HH.mm", Locale.getDefault()).format(Date()))
-    val untitled = stringResource(R.string.phoneProjects_untitled)
-    var name by remember { mutableStateOf(initial) }
-    var aspect by remember { mutableStateOf(Aspect.Portrait) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ConcatColors.launchRaised,
-        title = { Text(stringResource(R.string.start_newProject), style = ConcatType.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(R.string.common_name)) })
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    for (option in Aspect.entries) {
-                        ChoiceChip(option.label, selected = aspect == option, onClick = { aspect = option })
-                    }
-                }
-                Text("30 fps", style = ConcatType.caption, color = ConcatColors.fgDim)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onCreate(name.ifBlank { untitled }, aspect) }) { Text(stringResource(R.string.start_create)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-    )
-}
-
-@Composable
 private fun NameDialog(context: ProjectNameDialogContext) {
     var name by remember { mutableStateOf(context.current) }
     AlertDialog(

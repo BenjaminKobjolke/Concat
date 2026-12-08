@@ -6,6 +6,7 @@ package app.concat.editor.ui.editor
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.concat.editor.R
+import app.concat.editor.api.CaptionStyleCard
 import app.concat.editor.api.CaptionSegment
 import app.concat.editor.api.CaptionsPlaceRequest
 import app.concat.editor.api.Clip

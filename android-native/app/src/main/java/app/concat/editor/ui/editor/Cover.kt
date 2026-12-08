@@ -49,7 +49,7 @@ internal data class CoverPanelActions(
 )
 
 @Composable
-fun CoverPanel(
+internal fun CoverPanel(
     cover: Bitmap?,
     named: Boolean,
     actions: CoverPanelActions,

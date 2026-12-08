@@ -22,11 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,12 +63,12 @@ import kotlin.math.pow
 import org.json.JSONObject
 
 @Composable
-fun PackagePanel(context: PackagePanelContext) {
+internal fun PackagePanel(context: PackagePanelContext) {
     val (shelf, catalogue, editor, onMore, onClose) = context
     val state by catalogue.ui.collectAsStateWithLifecycle()
     val editorUi by editor.ui.collectAsStateWithLifecycle()
     val clip = editorUi.view?.clip(editorUi.selected)
-    val kinds = shelf.kinds(clip)
+    val kinds = shelf.kinds(clip).toSet()
     LaunchedEffect(Unit) { catalogue.load() }
     val offered = state.packages.filter { it.kind in kinds }
     val display = PackagePanelDisplay(

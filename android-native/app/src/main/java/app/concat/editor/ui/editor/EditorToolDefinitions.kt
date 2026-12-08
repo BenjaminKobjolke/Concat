@@ -139,7 +139,7 @@ private fun textTools(panel: Panel?, actions: ToolActions): List<Tool> {
 
 @Composable
 private fun selectedTools(selected: Clip, mainTrackId: String?, panel: Panel?, actions: ToolActions): List<Tool> {
-    val open = actions::openPanel
+    val open = actions.openPanel
     if (selected.kind == ClipKind.Transition) return transitionTools(panel, actions)
     val selection = ToolSelection(selected, Menu.Root, mainTrackId, panel)
     return buildList {

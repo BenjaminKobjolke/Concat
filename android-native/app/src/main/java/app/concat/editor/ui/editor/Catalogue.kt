@@ -117,7 +117,7 @@ fun Shelf.kinds(clip: Clip?): List<String> = when (this) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CatalogueSheet(context: CatalogueSheetContext) {
+internal fun CatalogueSheet(context: CatalogueSheetContext) {
     val (shelf, catalogue, editor, adjustFirst, onDismiss) = context
     val state by catalogue.ui.collectAsStateWithLifecycle()
     val editorUi by editor.ui.collectAsStateWithLifecycle()

@@ -49,7 +49,7 @@ object Smoke {
                 val media = imported.media.firstOrNull { it.path == clip.absolutePath } ?: imported.media.first()
                 app.api.apply(path, Commands.addClipsInSequence(listOf(media.id), 0.0))
                 app.api.save(path)
-                app.exports.start(path, "smoke", 1080, 1920, ExportChoice(720, null, ExportQuality.Smaller)).getOrThrow()
+                app.exports.start(ExportStartRequest(path, "smoke", 1080, 1920, ExportChoice(720, null, ExportQuality.Smaller))).getOrThrow()
                 when (val end = app.exports.state.first { it is ExportState.Done || it is ExportState.Failed }) {
                     is ExportState.Done -> Log.i(TAG, "smoke: export finished: ${end.file} (${end.file.length()} bytes)")
                     is ExportState.Failed -> Log.e(TAG, "smoke: the export run failed: ${end.message}")

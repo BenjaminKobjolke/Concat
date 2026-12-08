@@ -259,19 +259,3 @@ private fun BoxScope.EditorMessage(message: String?, previewHeight: Dp, model: E
     }
 }
 
-@Composable
-/** The engine's picture: a SurfaceView it draws on, attached and detached with the surface's life. */
-@Composable
-private fun PreviewSurface(model: EditorViewModel, modifier: Modifier) {
-    // Before Android 12 a SurfaceView makes its hole in the window by
-    // clearing the whole clip it is drawn under, and Compose does not clip a
-    // view to its own bounds: the hole took in the top bar, which then took
-    // taps while showing nothing (#924). Clipped, the hole is the preview's.
-    AndroidExternalSurface(modifier = modifier.clipToBounds()) {
-        onSurface { surface, width, height ->
-            model.surfaceChanged(surface, width, height)
-            surface.onChanged { w, h -> model.surfaceChanged(this, w, h) }
-            surface.onDestroyed { model.surfaceDestroyed() }
-        }
-    }
-}

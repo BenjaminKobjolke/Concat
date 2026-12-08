@@ -54,7 +54,7 @@ internal const val MIN_LENGTH = 1.0 / 60
  * sit before it, a "+" after it, and a transition button on every cut.
  */
 @Composable
-fun Timeline(context: TimelineContext) {
+internal fun Timeline(context: TimelineContext) {
     val (view, projectPath, media, position, selected, onScrub, onSelect, onMove, onTrim,
         onAddMedia, onTransition, onMuteTrack, onCover, modifier, cover, slipping, onSlip) = context
     val drawState = rememberTimelineDrawState(selected)
