@@ -49,6 +49,11 @@ threads-required = "num-test-threads"
 filter = "test(a_cancelled_export_lets_go_within_a_second_at_every_stage)"
 threads-required = "num-test-threads"
 
+# The 4K effect budget is a hardware timing test. Run it alone so workspace tests cannot contend for the same device.
+[[profile.ci.overrides]]
+filter = "test(=every_shader_package_draws_a_4k_frame_within_its_budget)"
+threads-required = "num-test-threads"
+
 # The corpus (concat-corpus) exports through the GPU compositor and the
 # platform's encoder, one case a test. One case at a time: side by side
 # on a runner's software adapter they compete for the same cores and the
