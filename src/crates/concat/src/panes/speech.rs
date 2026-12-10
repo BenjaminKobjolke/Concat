@@ -543,11 +543,15 @@ impl SpeechPane {
                 self.reference_start = 0.0;
             }
             SpeechMsg::Begin => self.run(studio),
+            // Stops the read. A pane of the dock stays where it is, with the
+            // words still in it; only a sheet over the editor goes (#1025).
             SpeechMsg::Cancel => {
                 studio.host.speech.cancel();
                 concat_speech::apart::cancel_speech();
                 self.running = false;
-                self.open = false;
+                if !studio.speech_docked {
+                    self.open = false;
+                }
             }
             SpeechMsg::Progress(stage) => self.pace.report(stage),
             SpeechMsg::Finished(result) => {
@@ -566,7 +570,12 @@ impl SpeechPane {
                             doc_view::media_at_path(studio.committed(), &summary.path)
                                 .map(|(id, _)| id)
                         });
-                        self.open = false;
+                        // A pane of the dock stays open for the next line
+                        // (#1025); a sheet steps aside to show the clip.
+                        if !studio.speech_docked {
+                            self.open = false;
+                        }
+                        self.message.clear();
                         if let Some(media) = media_id {
                             let clip = studio.apply(Command::AddClipAtFirstFree {
                                 media,
@@ -595,8 +604,13 @@ impl SpeechPane {
                             studio.notify(&t("speech.voiceAddedTimeline"), false);
                         }
                     }
-                    // Asked for: the sheet is already on its way down.
-                    Err(Halt::Cancelled) => self.open = false,
+                    // Asked for: a sheet is already on its way down, and a
+                    // pane of the dock stays.
+                    Err(Halt::Cancelled) => {
+                        if !studio.speech_docked {
+                            self.open = false;
+                        }
+                    }
                     // Closed while it ran: the panel is not there to say
                     // it, so the notice does, and the panel too next time.
                     Err(Halt::Failed(error)) => {
@@ -1476,7 +1490,7 @@ pub(crate) fn language_for_locale<'a>(locale: &str, codes: &[&'a str]) -> Option
 }
 
 /// The letter a voice's avatar shows: the first of its first name.
-fn avatar_letter(name: &str) -> String {
+pub(crate) fn avatar_letter(name: &str) -> String {
     name.split_whitespace()
         .next()
         .and_then(|first| first.chars().next())
@@ -1486,7 +1500,7 @@ fn avatar_letter(name: &str) -> String {
 
 /// Which of the avatar palette's eight hues a voice's name picks: a hash
 /// of the name (FNV-1a), so a voice keeps its colour from run to run.
-fn avatar_hue(name: &str) -> i32 {
+pub(crate) fn avatar_hue(name: &str) -> i32 {
     let hash = name
         .to_lowercase()
         .bytes()

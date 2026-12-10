@@ -82,6 +82,7 @@ mod menus;
 #[cfg(test)]
 mod merge_words_tests;
 mod monitor;
+mod paste_settings;
 mod placing;
 mod project_files;
 mod publish;
@@ -521,6 +522,9 @@ pub enum Gesture {
         duration: f32,
         /// The pointer has left the dead zone around the press.
         started: bool,
+        /// The rest of the selection, trimmed at the same end by as much
+        /// as the pressed clip, each stopped at its own limits (#965).
+        with: Vec<String>,
     },
     Slip {
         clip: String,
@@ -1121,6 +1125,10 @@ pub struct Studio {
     hover_hush: slint::Timer,
     /// One clip, held for Paste.
     pub clipboard: Vec<Held>,
+    /// The clip whose settings Copy Settings took, as it was then: what
+    /// Paste Settings gives other clips. Apart from the clipboard, so
+    /// copying settings never drops the clips copied.
+    pub settings_held: Option<Item>,
     /// The monitor: its frame, and the requests for the next.
     pub monitor: crate::panes::monitor::MonitorPane,
 
@@ -1292,6 +1300,10 @@ pub struct Studio {
     /// step of its own; a commit that changes the same thing as the last
     /// one, within a moment of it, replaces it in the history instead.
     last_commit: Option<(String, std::time::Instant)>,
+    /// A control is being dragged with the pointer down (see
+    /// [`Studio::pointer_held`]): its commits are one step however long
+    /// they pause.
+    held: bool,
     /// Each title's painted block in frame pixels, by clip id, as of the
     /// last time the monitor asked for a frame. What the stage box for a
     /// text clip is drawn from; see `footprint`.
@@ -1312,6 +1324,8 @@ pub struct Studio {
     pub meters: crate::meters::MeterFeed,
     /// The voiceover take, while one runs.
     pub voiceover: crate::panes::voiceover::VoiceoverPane,
+    /// Who is signed in to the Hub, and the sheet that signs someone in.
+    pub account: crate::panes::account::AccountPane,
     /// Every speaker the voice engine offers, in its own order.
     /// The looks the Text page offers; see `presets`.
     pub text_presets: Vec<TextPreset>,
@@ -3011,6 +3025,7 @@ impl Studio {
             hover: None,
             hover_hush: slint::Timer::default(),
             clipboard: Vec::new(),
+            settings_held: None,
             monitor: crate::panes::monitor::MonitorPane::default(),
             export: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
@@ -3070,6 +3085,7 @@ impl Studio {
             packages_seen: 0,
             packages_pending: None,
             last_commit: None,
+            held: false,
             title_blocks: HashMap::new(),
             drop: None,
             project_sheet: crate::panes::project::ProjectPane::default(),
@@ -3079,6 +3095,7 @@ impl Studio {
             source: None,
             meters: crate::meters::MeterFeed::default(),
             voiceover: crate::panes::voiceover::VoiceoverPane::default(),
+            account: crate::panes::account::AccountPane::default(),
             text_presets,
             installed_fonts: presets::installed_fonts(&host.dirs),
             system_fonts: Vec::new(),

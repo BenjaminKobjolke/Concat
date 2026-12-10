@@ -92,6 +92,7 @@ mod wayland_drop {
 use dock::{Dock, SEAT_MIN_GRAB, SEAT_MIN_H, SEAT_MIN_W};
 use host::{Host, Shell};
 use panes::Msg;
+use panes::account::AccountMsg;
 use panes::captions::CaptionsMsg;
 use panes::export::ExportMsg;
 use panes::media_bin::MediaMsg;
@@ -586,6 +587,16 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         },
         |_, _, _, ()| {},
     );
+
+    // Who is signed in to the Hub, asked on a worker; the account button
+    // shows the name kept from the last launch meanwhile. Nothing is sent
+    // when nobody is signed in, and a smoke run asks nothing of a network.
+    if smoke == Smoke::No {
+        shell
+            .studio
+            .borrow_mut()
+            .handle(Msg::Account(AccountMsg::Recall));
+    }
 
     // Handed over once, here, and never replaced: a fresh model is a reset,
     // and a reset rebuilds every row that hangs off it.
@@ -1646,6 +1657,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_chain_remove(on_window!(|state, audio: bool, index: i32| {
         state.chain_remove(audio, index);
     }));
+    editor.on_treatment_batch(on_window!(|state, id: SharedString, on: bool| {
+        state.treatment_batch(&id, on);
+    }));
     editor.on_chain_set_param(on_lanes!(
         |state, audio: bool, index: i32, key: SharedString, value: f32| {
             state.chain_set_param(audio, index, key.as_str(), value);
@@ -2031,6 +2045,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // A field that is done being typed into - Enter, Escape - releases the
     // focus the same way, rather than clearing it: a cleared focus is a
     // window where no key reaches anything. See Focus in util.slint.
+    // Published, since a release can land the drag's last move.
+    app.global::<crate::ui::Gesture>()
+        .on_held(on_window!(|state, on: bool| {
+            state.pointer_held(on);
+        }));
     app.global::<Focus>()
         .on_release(|| Shell::with(|_, app| app.invoke_blur()));
     editor.on_shortcut(move |action: SharedString| match action.as_str() {
@@ -2245,6 +2264,20 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_live_edit_stop(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::LiveEditChanged(false)));
+    }));
+
+    // ── the account ──
+    app.on_account_sign_in(on_window!(|state| {
+        state.handle(Msg::Account(AccountMsg::SignIn));
+    }));
+    app.on_account_dismissed(on_window!(|state| {
+        state.handle(Msg::Account(AccountMsg::Dismiss));
+    }));
+    app.on_account_open_browser(on_window!(|state| {
+        state.handle(Msg::Account(AccountMsg::OpenBrowser));
+    }));
+    app.on_account_retry(on_window!(|state| {
+        state.handle(Msg::Account(AccountMsg::SignIn));
     }));
 
     app.on_relink_all(on_window!(|state| {
@@ -2758,6 +2791,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         "speech" => state.handle(Msg::Speech(SpeechMsg::Open)),
                         "clear-cache" => state.clear_project_cache(),
                         "settings" => state.handle(Msg::Settings(SettingsMsg::Open)),
+                        "account-profile" => state.handle(Msg::Account(AccountMsg::OpenProfile)),
+                        "account-sign-out" => state.handle(Msg::Account(AccountMsg::SignOut)),
                         "close-project" => {
                             // Back to the launch screen, not out of the
                             // app: a failed save keeps the project open and
