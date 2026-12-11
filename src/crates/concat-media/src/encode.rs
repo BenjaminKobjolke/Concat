@@ -3440,7 +3440,8 @@ mod tests {
             let options = EncodeOptions {
                 codec: VideoCodec::Hevc,
                 ten_bit,
-                hardware: true,
+                hardware: ten_bit,
+                software_only: !ten_bit,
                 ..EncodeOptions::default()
             };
             Encoder::create(&path, 64, 64, FrameRate::THIRTY, &options)
