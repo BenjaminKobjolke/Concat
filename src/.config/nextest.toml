@@ -49,24 +49,24 @@ threads-required = "num-test-threads"
 filter = "test(a_cancelled_export_lets_go_within_a_second_at_every_stage)"
 threads-required = "num-test-threads"
 
-# The 4K effect budget is a hardware timing test. Run it alone so workspace tests cannot contend for the same device.
-[[profile.ci.overrides]]
-filter = "test(=every_shader_package_draws_a_4k_frame_within_its_budget)"
+# The 4K effect budget and corpus exports share the GPU. Keep the benchmark
+# exclusive of ordinary tests and in the same group as corpus tests, whose
+# separate group would otherwise let nextest run them beside the benchmark.
+[[profile.default.overrides]]
+filter = "test(every_shader_package_draws_a_4k_frame_within_its_budget)"
 threads-required = "num-test-threads"
+test-group = "gpu"
 
 # The corpus (concat-corpus) exports through the GPU compositor and the
-# platform's encoder, one case a test. One case at a time: side by side
-# on a runner's software adapter they compete for the same cores and the
-# same device, and a slow case then looks like a stuck one. A case is
-# reported as slow after two minutes and killed after ten, for Windows'
+# platform's encoder, one case a test. Keep them one at a time and in the
+# same group as the 4K timing test so their GPU work cannot overlap. A case
+# is reported as slow after two minutes and killed after ten, for Windows'
 # WARP, where an export is many times slower than on Linux's lavapipe.
-# Set under the default profile, which every profile falls back to, so
-# a local run takes the cases one at a time too; CI runs them in a step
-# of their own (see ci.yml).
+# This group is shared across default and CI profiles.
 [test-groups]
-corpus = { max-threads = 1 }
+gpu = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "package(concat-corpus)"
-test-group = "corpus"
+test-group = "gpu"
 slow-timeout = { period = "120s", terminate-after = 5 }
