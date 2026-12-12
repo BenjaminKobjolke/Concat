@@ -10,7 +10,7 @@
 #
 # Installs, all under $HOME: Rust (pinned toolchain) + cargo-ndk, the Android
 # SDK/NDK, an LF clone of this checkout at ~/Concat (scripts in the Windows
-# checkout have CRLF endings), a local signing key, and the vendored FFmpeg.
+# checkout have CRLF endings), and a local signing key.
 # Safe to re-run: finished steps are skipped.
 set -euo pipefail
 
@@ -50,29 +50,4 @@ python3 -m pip install --user -q "cmake<4"
   -storepass concat -keypass concat -alias concat -keyalg RSA -keysize 2048 \
   -validity 10000 -dname "CN=Concat, O=Concat" >/dev/null
 
-# shortcut: Ubuntu 20.04's curl 7.68 lacks --retry-all-errors (7.71+), which the vendor scripts pass; drop it. Remove on a newer Ubuntu.
-mkdir -p ~/bin
-cat > ~/bin/curl <<'WRAP'
-#!/usr/bin/env bash
-args=(); for a in "$@"; do [ "$a" = --retry-all-errors ] || args+=("$a"); done
-exec /usr/bin/curl "${args[@]}"
-WRAP
-chmod +x ~/bin/curl
-export PATH=~/bin:$PATH
-
-export ANDROID_HOME=$sdk
-cd ~/Concat/src
-# FFmpeg source from GitHub's mirror: ffmpeg.org kept resetting TLS connections.
-# ffmpeg-mobile.sh skips its own download when the source is already unpacked.
-ffmpeg_version=$(sed -n 's/^version=\${FFMPEG_VERSION:-\(.*\)}/\1/p' scripts/ffmpeg-mobile.sh)
-ffsrc=vendor/ffmpeg/src
-if [ ! -f "$ffsrc/ffmpeg-$ffmpeg_version/configure" ]; then
-  mkdir -p "$ffsrc"
-  curl -fsSL --retry 5 -o "$ffsrc/n$ffmpeg_version.tar.gz" \
-    "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$ffmpeg_version.tar.gz"
-  tar -xzf "$ffsrc/n$ffmpeg_version.tar.gz" -C "$ffsrc"
-  mv "$ffsrc/FFmpeg-n$ffmpeg_version" "$ffsrc/ffmpeg-$ffmpeg_version"
-fi
-# FFmpeg builds from source: slow, once.
-[ -d vendor/ffmpeg/aarch64-linux-android/lib ] || scripts/ffmpeg-mobile.sh aarch64-linux-android
 echo "Setup done. Build with scripts/android-wsl/build-apk.bat from Windows."

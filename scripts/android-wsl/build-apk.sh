@@ -20,6 +20,28 @@ git checkout --detach FETCH_HEAD
 cd src
 # setup.sh installs it too; checked here so a WSL setup made before upstream switched to cargo-ndk still builds.
 command -v cargo-ndk >/dev/null || cargo install cargo-ndk
+# FFmpeg builds from source: slow, once per version. Here and not in setup.sh, because
+# the version is the one the snapshot just checked out asks for. The stamp holds what was
+# built: FFmpeg's own ffversion.h names this clone's git tag instead. FFMPEG_VERSION
+# wins here because it wins in ffmpeg-mobile.sh.
+ffmpeg_version=${FFMPEG_VERSION:-$(sed -n 's/^version=\${FFMPEG_VERSION:-\(.*\)}/\1/p' scripts/ffmpeg-mobile.sh)}
+ffmpeg_stamp=vendor/ffmpeg/aarch64-linux-android/.version
+if [ "$(cat "$ffmpeg_stamp" 2>/dev/null)" != "$ffmpeg_version" ]; then
+  # Source from GitHub's mirror: ffmpeg.org kept resetting TLS connections.
+  # ffmpeg-mobile.sh skips its own download when the source is already unpacked.
+  ffsrc=vendor/ffmpeg/src
+  if [ ! -f "$ffsrc/ffmpeg-$ffmpeg_version/configure" ]; then
+    mkdir -p "$ffsrc"
+    curl -fsSL --retry 5 -o "$ffsrc/n$ffmpeg_version.tar.gz" \
+      "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n$ffmpeg_version.tar.gz"
+    tar -xzf "$ffsrc/n$ffmpeg_version.tar.gz" -C "$ffsrc"
+    mv "$ffsrc/FFmpeg-n$ffmpeg_version" "$ffsrc/ffmpeg-$ffmpeg_version"
+  fi
+  scripts/ffmpeg-mobile.sh aarch64-linux-android
+  # cargo does not notice replaced static libraries: the crate that links them is built again.
+  cargo clean --release --target aarch64-linux-android -p ffmpeg-sys-the-third
+  echo "$ffmpeg_version" > "$ffmpeg_stamp"
+fi
 # A copy out of the NDK, so it runs every build rather than once in setup.sh.
 scripts/android-libs.sh aarch64-linux-android
 cd ../android-native
