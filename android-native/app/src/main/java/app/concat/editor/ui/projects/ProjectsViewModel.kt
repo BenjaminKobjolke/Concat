@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-data class ProjectCard(val info: ProjectInfo, val thumbnail: ImageBitmap?, val duration: Double?)
+data class ProjectCard(val info: ProjectInfo, val thumbnail: ImageBitmap?, val duration: Double?, val bytes: Long)
 
 data class ProjectsUi(
     val projects: List<ProjectCard> = emptyList(),
@@ -99,7 +99,8 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
         } catch (_: Exception) {
             null
         }
-        return ProjectCard(info, image, duration)
+        val bytes = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        return ProjectCard(info, image, duration, bytes)
     }
 
     fun create(name: String, aspect: Aspect, onOpen: (String) -> Unit) {

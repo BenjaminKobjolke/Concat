@@ -27,6 +27,8 @@ pub mod caption_styles;
 pub mod captions;
 pub mod cards;
 pub mod consolidate;
+#[cfg(test)]
+mod consolidate_tests;
 pub mod crash;
 pub mod cutout;
 pub mod dirs;
@@ -47,6 +49,8 @@ pub mod net;
 pub mod packs;
 pub mod playback;
 pub mod preview;
+#[cfg(test)]
+mod project_portable_save_tests;
 #[cfg(test)]
 mod project_save_tests;
 pub mod projects;

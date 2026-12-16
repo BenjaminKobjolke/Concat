@@ -4,6 +4,7 @@
 package app.concat.editor.ui.projects
 
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +74,7 @@ internal fun ProjectsScreenProjectTile(card: ProjectCard, actions: ProjectsScree
     ) {
         ProjectTileThumbnail(
             ProjectTileThumbnailContext(
-                card, project.width, project.height, menu,
+                card, menu,
                 onOpenMenu = { menu = true },
                 onCloseMenu = { menu = false },
                 actions = actions,
@@ -95,8 +97,6 @@ internal data class ProjectsScreenTileActions(
 
 private data class ProjectTileThumbnailContext(
     val card: ProjectCard,
-    val width: Int,
-    val height: Int,
     val menu: Boolean,
     val onOpenMenu: () -> Unit,
     val onCloseMenu: () -> Unit,
@@ -105,7 +105,8 @@ private data class ProjectTileThumbnailContext(
 
 @Composable
 private fun ProjectTileThumbnail(context: ProjectTileThumbnailContext) {
-    val (card, width, height, menu, onOpenMenu, onCloseMenu, actions) = context
+    val (card, menu, onOpenMenu, onCloseMenu, actions) = context
+    val size = Formatter.formatShortFileSize(LocalContext.current, card.bytes)
     Box(Modifier.fillMaxWidth().aspectRatio(0.92f).clip(RoundedCornerShape(Radii.lg)).background(ConcatColors.launchPanel)) {
         if (card.thumbnail != null) {
             Image(card.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -117,18 +118,24 @@ private fun ProjectTileThumbnail(context: ProjectTileThumbnailContext) {
         card.duration?.let {
             Text(
                 secondsLabel(it), style = ConcatType.badge.copy(fontFeatureSettings = "tnum"), color = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.sm)
-                    .clip(RoundedCornerShape(Radii.xs)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 5.dp, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).badgePill(alpha = 0.6f),
             )
         }
         Text(
-            "${width}x$height", style = ConcatType.badge, color = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.align(Alignment.TopStart).padding(Spacing.sm)
-                .clip(RoundedCornerShape(Radii.xs)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 5.dp, vertical = 2.dp),
+            size, style = ConcatType.badge, color = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.align(Alignment.TopStart).badgePill(alpha = 0.45f),
         )
         ProjectTileMenu(menu, onOpenMenu, onCloseMenu, actions)
     }
 }
+
+// No spacing token is 5.dp; kept so the thumbnail badges do not shift.
+private val BadgeHorizontalPadding = 5.dp
+
+/** Dark pill behind a thumbnail badge, inset from the thumbnail edge. */
+private fun Modifier.badgePill(alpha: Float): Modifier =
+    padding(Spacing.sm).clip(RoundedCornerShape(Radii.xs)).background(Color.Black.copy(alpha = alpha))
+        .padding(horizontal = BadgeHorizontalPadding, vertical = Spacing.xxs)
 
 @Composable
 private fun BoxScope.ProjectTileMenu(menu: Boolean, onOpen: () -> Unit, onClose: () -> Unit, actions: ProjectsScreenTileActions) {
