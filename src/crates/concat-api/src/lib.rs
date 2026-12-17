@@ -1420,6 +1420,7 @@ impl Api {
                     .then_some(language)
                     .flatten(),
                 model_id: model,
+                speech: None,
             };
             (request, session.path().to_owned())
         };

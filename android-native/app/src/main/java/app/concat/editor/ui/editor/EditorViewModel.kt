@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,6 +76,16 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     internal val seeks = Channel<Double>(Channel.CONFLATED)
     @Volatile internal var scrubbedAt = 0L
     internal var closed = false
+    private val autosave = EditorAutosave(
+        schedule = { delayMs, action ->
+            val job = viewModelScope.launch {
+                delay(delayMs)
+                action()
+            }
+            SaveCancellation { job.cancel() }
+        },
+        save = ::saveNow,
+    )
 
     init { EditorViewModelStartup(this).start() }
 
@@ -116,6 +127,7 @@ fun select(clipId: String?) = _ui.update {
                     say(error.message ?: t(R.string.phoneEditor_didNotWork, label))
                 } finally {
                     _ui.update { it.copy(busy = false) }
+                    saveSoon()
                 }
             }
         }
@@ -140,6 +152,7 @@ fun select(clipId: String?) = _ui.update {
                 edits.withLock {
                     try {
                         val view = applyCommand(Commands.setChain(clipId, field, chain))
+                        saveSoon()
                         withContext(Dispatchers.IO) { preview?.refresh() }
                         _ui.update { it.copy(view = view) }
                     } catch (error: CancellationException) {
@@ -148,6 +161,25 @@ fun select(clipId: String?) = _ui.update {
                         Log.w(TAG, "live parameter failed", error)
                     }
                 }
+            }
+        }
+    }
+
+    fun stopped() {
+        autosave.stopped()
+    }
+
+    fun started() { autosave.started() }
+
+    private fun saveSoon() = autosave.edited()
+
+    internal fun closeAutosave() = autosave.close()
+
+    private fun saveNow() {
+        if (closed) return
+        app.scope.launch(Dispatchers.IO) {
+            try { api.save(path) } catch (error: Exception) {
+                Log.w(TAG, "save failed", error)
             }
         }
     }

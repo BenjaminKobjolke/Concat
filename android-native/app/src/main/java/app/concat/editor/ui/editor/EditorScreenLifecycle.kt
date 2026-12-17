@@ -112,7 +112,8 @@ internal fun EditorLifecycleEffects(model: EditorViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> model.pause()
-                Lifecycle.Event.ON_STOP -> model.save()
+                Lifecycle.Event.ON_STOP -> model.stopped()
+                Lifecycle.Event.ON_START -> model.started()
                 else -> Unit
             }
         }

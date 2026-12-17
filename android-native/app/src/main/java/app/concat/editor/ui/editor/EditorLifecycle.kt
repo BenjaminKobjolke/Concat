@@ -44,6 +44,7 @@ fun EditorViewModel.save() {
 fun EditorViewModel.close(done: () -> Unit) {
     if (closed) return done()
     closed = true
+    closeAutosave()
     val shown = preview
     preview = null
     viewModelScope.launch {
