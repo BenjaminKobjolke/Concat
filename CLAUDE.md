@@ -1,5 +1,5 @@
 # Version
-3
+4
 
 # Coding Rules (Pointer)
 
@@ -55,3 +55,11 @@ source remains covered by the Cargo checks in `tools/tickets-watcher.json`.
 For a whole-project Kotlin audit, run `tools\analyze_code.bat` instead. Use it for explicit
 audits, before a release, after refactors that touch shared Kotlin code, and before and after every upstream merge (see the upstream sync gate under Project Notes). Results go
 to `code_analysis_results/` as per-rule CSV files; a missing CSV means that rule found nothing.
+
+## Ticket report handoff
+
+Write ticket reports and their plain-language summary files with the file-writing tool (for example, apply_patch), passing their content literally. Do not embed report text in shell commands or nested PowerShell here-strings: Markdown backticks and quotes can change the command or prevent the file from being written.
+
+Read each written file back before claiming success. Confirm the report belongs to the current run and ends with the outcome marker required by that run's instructions. A failed write is unfinished work: repair it with the file-writing tool and read it again. Report complete only when the authorized work is complete; preserve genuine blockers and unperformed checks.
+
+Each run writes only its own ticket artifacts. A fix todo never rewrites another todo's report, plan, status or recovery artifacts; the existing fix connection resumes that todo.
