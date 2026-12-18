@@ -307,11 +307,19 @@ fn connection<S: Socket>(
     let Some(outbox) = Outbox::start(writer, connection_id) else {
         return;
     };
+    // Register the subscriber before the caller can be taken by a stop, so
+    // the same ownership record can remove it even if the reader stays blocked.
+    let events = outbox.clone();
+    let subscriber: Subscriber = Arc::new(move |event| events.send(Message::Event(event.clone())));
+    door.hub.subscribe(Arc::clone(&subscriber));
+    let hub = door.hub.clone();
+    let subscribed = Arc::clone(&subscriber);
     let _registered = match door.connections.lock() {
         Ok(mut connections) => {
             let caller = Caller {
                 outbox: outbox.clone(),
                 hang_up: Box::new(move || closer.hang_up()),
+                on_drop: Box::new(move || hub.unsubscribe(&subscribed)),
             };
             // A stop that took everyone already would never come back for
             // a caller let in after it, so it goes as one a moment earlier
@@ -335,10 +343,6 @@ fn connection<S: Socket>(
 
     // Events reach this caller from here on: the outbox is shared with the
     // hub's fan-out, which drops it once a send fails.
-    let events = outbox.clone();
-    let subscriber: Subscriber = Arc::new(move |event| events.send(Message::Event(event.clone())));
-    door.hub.subscribe(Arc::clone(&subscriber));
-
     let mut reader = BufReader::new(std::io::Cursor::new(rest).chain(stream));
     while let Some(line) = read_line(&mut reader, MAX_LINE) {
         if line.trim().is_empty() {
@@ -370,6 +374,10 @@ fn first_line<S: Socket>(stream: &mut S, deadline: Instant) -> Option<(String, V
     let mut chunk = [0u8; 512];
     loop {
         while let Some(end) = buffer.iter().position(|&byte| byte == b'\n') {
+            // The last read can carry the newline past the cap checked below.
+            if end + 1 > MAX_AUTH_LINE {
+                return None;
+            }
             let rest = buffer.split_off(end + 1);
             let line = String::from_utf8(std::mem::take(&mut buffer)).ok()?;
             let line = line.trim_end_matches(['\r', '\n']);
@@ -514,6 +522,13 @@ impl Outbox {
 pub(crate) struct Caller {
     outbox: Outbox,
     hang_up: Box<dyn Fn() + Send>,
+    on_drop: Box<dyn Fn() + Send>,
+}
+
+impl Drop for Caller {
+    fn drop(&mut self) {
+        (self.on_drop)();
+    }
 }
 
 /// How often a stop looks whether the callers' writers are done.
@@ -708,6 +723,21 @@ mod tests {
         // The write may fail part way once the server hangs up; that is
         // the point.
         let _ = writeln!(client.writer, "{long}");
+        assert!(client.closed(), "closed without an answer");
+        server.stop();
+    }
+
+    #[test]
+    fn an_auth_line_over_its_cap_ends_the_connection_even_with_its_newline() {
+        let (server, _scratch) = server(None);
+        let mut client = Client::reach(&server);
+        let auth = serde_json::json!({
+            "jsonrpc": "2.0", "id": 0, "method": "auth", "params": { "token": server.token() },
+        })
+        .to_string();
+        // A valid token padded past the cap, its newline in the last chunk read.
+        let padded = format!("{auth:<width$}", width = MAX_AUTH_LINE + 100);
+        let _ = writeln!(client.writer, "{padded}");
         assert!(client.closed(), "closed without an answer");
         server.stop();
     }
@@ -1121,6 +1151,7 @@ mod tests {
                 Caller {
                     outbox,
                     hang_up: Box::new(move || closer.hang_up()),
+                    on_drop: Box::new(|| {}),
                 }
             })
             .collect();
