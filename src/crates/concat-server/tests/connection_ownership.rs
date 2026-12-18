@@ -1,18 +1,17 @@
 //! Transport-level coverage for JSON connection ownership.
-
-
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use concat_api::{Api, AppDirs};
 use concat_server::{Config, Server};
 use serde_json::{Value, json};
 
 const TOKEN: &str = "a sufficiently long connection ownership test token";
+const DEADLINE: Duration = Duration::from_secs(5);
 
 struct Caller {
     reader: BufReader<TcpStream>,
@@ -21,10 +20,10 @@ struct Caller {
 
 impl Caller {
     fn connect(address: SocketAddr, token: &str) -> Self {
-        let stream = TcpStream::connect(address).expect("connects");
+        let stream = TcpStream::connect_timeout(&address, DEADLINE).expect("connects in time");
         stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .expect("bounded reads");
+            .set_write_timeout(Some(DEADLINE))
+            .expect("bounded writes");
         let writer = stream.try_clone().expect("clones writer");
         let mut caller = Self {
             reader: BufReader::new(stream),
@@ -39,9 +38,18 @@ impl Caller {
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         writeln!(self.writer, "{request}").expect("writes request");
         self.writer.flush().expect("flushes request");
+        // One deadline per request, so a stream of events cannot keep the wait alive.
+        let deadline = Instant::now() + DEADLINE;
         loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "no reply to request {id} in time");
+            self.reader
+                .get_ref()
+                .set_read_timeout(Some(remaining))
+                .expect("bounded reads");
             let mut line = String::new();
-            self.reader.read_line(&mut line).expect("bounded reply");
+            let bytes = self.reader.read_line(&mut line).expect("bounded reply");
+            assert_ne!(bytes, 0, "connection closed before reply to request {id}");
             let reply: Value = serde_json::from_str(&line).expect("JSON-RPC reply");
             if reply.get("id") == Some(&json!(id)) {
                 return reply;
@@ -71,32 +79,63 @@ fn edit_undo_belongs_to_authenticated_transport_connection() {
     let mut owner = Caller::connect(address, TOKEN);
     let mut other = Caller::connect(address, TOKEN);
 
-    let path = scratch.path().join("Ownership").to_string_lossy().into_owned();
+    let location = scratch.path().to_string_lossy().into_owned();
+    let path = scratch
+        .path()
+        .join("Ownership")
+        .to_string_lossy()
+        .into_owned();
     let created = owner.send(
         7,
         "project.create",
-        json!({ "location": path, "name": "Ownership", "video": null }),
+        json!({ "location": location, "name": "Ownership", "video": null }),
     );
-    assert!(created.get("result").is_some(), "{created}");
-    let opened = owner.send(8, "project.open", json!({ "path": path }));
-    assert!(opened.get("result").is_some(), "{opened}");
-    let path = path;
+    assert!(created["result"].is_object(), "{created}");
+    let before_edit = owner.send(39, "project.get", json!({ "path": path }));
+    assert!(
+        before_edit["result"]["project"].is_object(),
+        "{before_edit}"
+    );
     let edit = json!({ "path": path, "command": { "op": "addTrack", "bottom": true } });
     let applied = owner.send(41, "edit.apply", edit);
     assert!(applied.get("result").is_some(), "{applied}");
 
-    // Both clients use request id 42. Ownership must follow their socket,
+    let before_refusal = owner.send(40, "project.get", json!({ "path": path }));
+    assert!(
+        before_refusal["result"]["canUndo"]
+            .as_bool()
+            .unwrap_or(false),
+        "{before_refusal}"
+    );
+
+    // Both clients use request id 41. Ownership must follow their socket,
     // not this JSON-RPC id, which is only local to each connection.
     let undo = json!({ "path": path });
-    let refused = other.send(42, "edit.undo", undo.clone());
-    assert!(refused.get("error").is_some(), "{refused}");
+    let refused = other.send(41, "edit.undo", undo.clone());
+    assert_eq!(refused["id"], 41, "{refused}");
+    assert_eq!(refused["error"]["code"], -32003, "{refused}");
+    assert_eq!(refused["error"]["data"]["code"], "refused", "{refused}");
+    let after_refusal = owner.send(43, "project.get", json!({ "path": path }));
+    assert_eq!(
+        after_refusal["result"]["project"], before_refusal["result"]["project"],
+        "refused undo changed the project: {after_refusal}"
+    );
+    assert!(
+        after_refusal["result"]["canUndo"]
+            .as_bool()
+            .unwrap_or(false),
+        "{after_refusal}"
+    );
+
+    // The owner can still undo, using a distinct request id.
     let undone = owner.send(42, "edit.undo", undo);
-    assert!(undone.get("result").is_some(), "{undone}");
+    assert!(undone["result"].is_object(), "{undone}");
+    assert_eq!(undone["result"]["canUndo"], false, "{undone}");
+    // Compare lanes only: undo keeps the id counter (`mint`) advanced so ids are never reused.
+    assert_eq!(
+        undone["result"]["project"]["lanes"], before_edit["result"]["project"]["lanes"],
+        "{undone}"
+    );
 
     server.stop();
 }
-
-
-
-
-

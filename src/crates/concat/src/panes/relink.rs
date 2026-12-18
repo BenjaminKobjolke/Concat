@@ -615,7 +615,10 @@ mod tests {
         let found = PathBuf::from("/media/a.mp4");
         for original in [r"D:\x\a.mp4", "/x/a.mp4"] {
             let pane = RelinkPane {
-                items: vec![missing("m1", original)],
+                items: vec![MissingMedia {
+                    path: original.to_owned(),
+                    ..lost("m1")
+                }],
                 ..RelinkPane::default()
             };
             let commands =
