@@ -500,8 +500,8 @@ pub fn write_save(pending: &PendingSave) -> Result<(), String> {
         &pending.frame,
         &pending.document,
         pending.ticket,
-    )
-    .map(|_| ())
+    )?;
+    Ok(())
 }
 
 /// Where the copy of the document as it was last opened is kept, beside

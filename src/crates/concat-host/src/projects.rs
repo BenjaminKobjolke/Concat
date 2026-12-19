@@ -419,6 +419,13 @@ pub fn save_document_ordered(
     if current.as_deref() != Some(encoded.as_slice()) {
         replace_whole(&manifest_path(root), &encoded)?;
     }
+    // Keep the effects from the same capture as the document and manifest.
+    // This turn is still held here, so a superseded save cannot prune them.
+    crate::carried::carry(
+        root,
+        &document.packages(),
+        concat_effects::Catalogue::builtin(),
+    );
     Ok(Saved::Written)
 }
 

@@ -26,6 +26,7 @@ pub mod capcut;
 pub mod caption_styles;
 pub mod captions;
 pub mod cards;
+pub mod carried;
 pub mod consolidate;
 #[cfg(test)]
 mod consolidate_tests;
@@ -51,6 +52,8 @@ pub mod net;
 pub mod packs;
 pub mod playback;
 pub mod preview;
+#[cfg(test)]
+mod project_carried_save_tests;
 #[cfg(test)]
 mod project_portable_save_tests;
 #[cfg(test)]
