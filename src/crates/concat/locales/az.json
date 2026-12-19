@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Mətn daxil et",
   "phonePanels.muteClip": "Bu klipi səssiz et",
   "phonePanels.mutedTap": "Səssiz: səsi açmaq üçün toxun",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Kopyalama alınmadı.",
   "phoneProjects.copyName": "{0} kopyası",
   "phoneProjects.defaultName": "Layihə {0}",

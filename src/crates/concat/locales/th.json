@@ -604,6 +604,8 @@
   "phonePanels.enterText": "ใส่ข้อความ",
   "phonePanels.muteClip": "ปิดเสียงคลิปนี้",
   "phonePanels.mutedTap": "ปิดเสียงอยู่: แตะเพื่อเปิดเสียง",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "คัดลอกไม่สำเร็จ",
   "phoneProjects.copyName": "สำเนาของ {0}",
   "phoneProjects.defaultName": "โปรเจกต์ {0}",

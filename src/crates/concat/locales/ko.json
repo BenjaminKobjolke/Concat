@@ -604,6 +604,8 @@
   "phonePanels.enterText": "텍스트 입력",
   "phonePanels.muteClip": "이 클립 음소거",
   "phonePanels.mutedTap": "음소거됨: 눌러서 소리 켜기",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "복사하지 못했습니다.",
   "phoneProjects.copyName": "{0} 사본",
   "phoneProjects.defaultName": "프로젝트 {0}",

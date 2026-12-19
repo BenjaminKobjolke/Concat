@@ -604,6 +604,8 @@
   "phonePanels.enterText": "הזן טקסט",
   "phonePanels.muteClip": "השתקת הקליפ הזה",
   "phonePanels.mutedTap": "מושתק: הקש לקבלת צליל",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "ההעתקה לא הצליחה.",
   "phoneProjects.copyName": "העתק של {0}",
   "phoneProjects.defaultName": "פרויקט {0}",

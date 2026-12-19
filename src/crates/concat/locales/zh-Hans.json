@@ -604,6 +604,8 @@
   "phonePanels.enterText": "输入文本",
   "phonePanels.muteClip": "将此片段静音",
   "phonePanels.mutedTap": "已静音：点按以开启声音",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "复制失败。",
   "phoneProjects.copyName": "{0} 副本",
   "phoneProjects.defaultName": "项目 {0}",

@@ -604,6 +604,8 @@
   "phonePanels.enterText": "টেক্সট লিখুন",
   "phonePanels.muteClip": "এই ক্লিপ মিউট করুন",
   "phonePanels.mutedTap": "মিউট: শব্দের জন্য ট্যাপ করুন",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "কপি কাজ করেনি।",
   "phoneProjects.copyName": "{0}-এর কপি",
   "phoneProjects.defaultName": "প্রজেক্ট {0}",

@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Unesi tekst",
   "phonePanels.muteClip": "Utišaj ovaj klip",
   "phonePanels.mutedTap": "Utišano: dodirni za zvuk",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Kopiranje nije uspjelo.",
   "phoneProjects.copyName": "{0} kopija",
   "phoneProjects.defaultName": "Projekt {0}",

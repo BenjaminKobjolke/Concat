@@ -604,6 +604,8 @@
   "phonePanels.enterText": "テキストを入力",
   "phonePanels.muteClip": "このクリップをミュート",
   "phonePanels.mutedTap": "ミュート中: タップで音を出す",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "複製できませんでした。",
   "phoneProjects.copyName": "{0} のコピー",
   "phoneProjects.defaultName": "プロジェクト {0}",

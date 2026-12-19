@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Szöveg megadása",
   "phonePanels.muteClip": "A klip némítása",
   "phonePanels.mutedTap": "Némítva: koppints a hanghoz",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "A másolás nem sikerült.",
   "phoneProjects.copyName": "{0} másolata",
   "phoneProjects.defaultName": "{0}. projekt",

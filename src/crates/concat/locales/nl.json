@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Voer tekst in",
   "phonePanels.muteClip": "Deze clip dempen",
   "phonePanels.mutedTap": "Gedempt: tik voor geluid",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Het kopiëren is mislukt.",
   "phoneProjects.copyName": "{0} (kopie)",
   "phoneProjects.defaultName": "Project {0}",

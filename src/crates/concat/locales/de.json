@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Text eingeben",
   "phonePanels.muteClip": "Diesen Clip stummschalten",
   "phonePanels.mutedTap": "Stumm: tippen für Ton",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Das Kopieren hat nicht funktioniert.",
   "phoneProjects.copyName": "{0} (Kopie)",
   "phoneProjects.defaultName": "Projekt {0}",

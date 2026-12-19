@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Nhập văn bản",
   "phonePanels.muteClip": "Tắt tiếng clip này",
   "phonePanels.mutedTap": "Đã tắt tiếng: chạm để bật",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Không sao chép được.",
   "phoneProjects.copyName": "Bản sao của {0}",
   "phoneProjects.defaultName": "Dự án {0}",

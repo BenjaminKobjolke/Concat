@@ -604,6 +604,8 @@
   "phonePanels.enterText": "Введите текст",
   "phonePanels.muteClip": "Отключить звук клипа",
   "phonePanels.mutedTap": "Звук выключен: нажмите, чтобы включить",
+  "phoneProjects.folderUnavailable": "The saved projects folder is unavailable. Re-select it in Settings.",
+  "phoneProjects.refresh": "Refresh projects",
   "phoneProjects.copyFailed": "Не удалось скопировать.",
   "phoneProjects.copyName": "{0} (копия)",
   "phoneProjects.defaultName": "Проект {0}",
