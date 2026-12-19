@@ -84,3 +84,8 @@ local to each device and does not coordinate edits across devices.
 If a file named `concat.sync-conflict-*.json` appears, both devices changed the project before
 their edits synchronized. Stop editing, keep a copy of both versions, and recover the intended
 changes before continuing; Syncthing cannot merge project edits for Concat.
+# Android projects folder
+
+On Android, open Settings and choose the folder that contains your synced Concat project folders. The Projects overview scans its immediate child folders when it opens and keeps previously opened projects available. After another device syncs a project, tap the refresh action beside Search to discover it without opening it first. Switching back to the app folder uses the app's private projects directory.
+
+If the selected folder is moved, removed, or loses storage access, the overview shows an access warning. Return to Settings to choose the folder again or select the app folder.
