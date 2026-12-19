@@ -557,6 +557,9 @@ impl Api {
                 Ok(Reply::Done(Done {}))
             }
             Request::ProjectList => Ok(Reply::Projects(self.recents())),
+            Request::ProjectDiscover { location } => concat_host::projects::discover(&location)
+                .map(Reply::Projects)
+                .map_err(ApiError::failed),
             Request::ProjectGet { path } => {
                 if let Some((window, connection)) = self.attached_window(connection, &path)? {
                     let window_view = window
@@ -3071,6 +3074,36 @@ mod tests {
             Arc::new(move |event| sink.lock().expect("events").push(event)),
         );
         (api, scratch, events)
+    }
+
+    #[test]
+    fn project_discovery_returns_manifest_metadata_without_opening_or_remembering() {
+        let (mut api, scratch, _) = api();
+        let library = scratch.path().join("library");
+        std::fs::create_dir_all(&library).expect("library folder");
+        concat_host::projects::create(
+            &library.to_string_lossy(),
+            "Synced",
+            720,
+            1280,
+            25,
+            1,
+            concat_export::rgba::OPAQUE_BLACK,
+        )
+        .expect("project on disk");
+
+        let found = match ok(api.dispatch(Request::ProjectDiscover {
+            location: library.to_string_lossy().into_owned(),
+        })) {
+            Reply::Projects(projects) => projects,
+            _ => panic!("expected a projects reply"),
+        };
+
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Synced");
+        assert_eq!(found[0].width, 720);
+        assert_eq!(found[0].opened_at, 0);
+        assert!(api.recents().is_empty());
     }
 
     fn ok(response: Response) -> Reply {

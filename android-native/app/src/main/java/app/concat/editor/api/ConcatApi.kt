@@ -49,9 +49,12 @@ class ConcatApi(val engine: EngineBridge) {
     }
 
     private suspend fun view(request: JSONObject) = ProjectView.from(request(request) as JSONObject)
+    private suspend fun projects(request: JSONObject) = (request(request) as? JSONArray)?.objects()?.map(ProjectInfo::from) ?: emptyList()
 
-    suspend fun listProjects(): List<ProjectInfo> =
-        (request(method("project.list")) as? JSONArray)?.objects()?.map(ProjectInfo::from) ?: emptyList()
+    suspend fun listProjects(): List<ProjectInfo> = projects(method("project.list"))
+
+    /** Discovers immediate project folders without changing the engine's recents. */
+    suspend fun discoverProjects(location: String): List<ProjectInfo> = projects(method("project.discover").put("location", location))
 
     /** Makes a project folder named after [name] under [location], opens it and says where it is. */
     suspend fun createProject(input: ProjectCreation): String {
@@ -289,7 +292,6 @@ class ConcatApi(val engine: EngineBridge) {
     suspend fun reverseCancel(job: String) = request(method("reverse.cancel").put("job", job))
 
     private fun method(name: String) = JSONObject().put("method", name)
-
 
     private companion object {
         const val TAG = "concat-api"

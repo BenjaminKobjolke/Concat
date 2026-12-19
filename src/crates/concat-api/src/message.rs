@@ -88,6 +88,12 @@ pub enum Request {
     /// The projects this machine opened most recently, newest first.
     #[serde(rename = "project.list")]
     ProjectList,
+    /// Projects immediately inside a directory, without changing recents.
+    #[serde(rename = "project.discover")]
+    ProjectDiscover {
+        /// The directory whose immediate children are looked at.
+        location: String,
+    },
     /// The state of an open project.
     #[serde(rename = "project.get")]
     ProjectGet {

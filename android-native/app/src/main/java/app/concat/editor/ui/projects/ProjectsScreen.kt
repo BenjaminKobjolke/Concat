@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -104,7 +105,7 @@ fun ProjectsScreen(
             ProjectsGridActions(
                 settings = onSettings,
                 create = ProjectCreateActions({ creating = "" }, { creating = "captions" }, { creating = "speech" }, { templates = true }),
-                search = ProjectSearchActions({ searching = !searching; if (!searching) query = "" }, { query = it }),
+                search = ProjectSearchActions({ searching = !searching; if (!searching) query = "" }, { query = it }, model::reload),
                 cards = ProjectCardActions(onOpen, { renaming = it }, model::duplicate, model::saveTemplate, { deleting = it }),
             ),
         ),
@@ -146,7 +147,7 @@ private data class ProjectCreateActions(
     val templates: () -> Unit,
 )
 
-private data class ProjectSearchActions(val toggle: () -> Unit, val query: (String) -> Unit)
+private data class ProjectSearchActions(val toggle: () -> Unit, val query: (String) -> Unit, val refresh: () -> Unit)
 
 private data class ProjectCardActions(
     val open: (String, String?) -> Unit,
@@ -169,13 +170,26 @@ private fun ProjectsGrid(context: ProjectsGridContext) {
         item(span = { GridItemSpan(maxLineSpan) }) { NewProjectCard(context.actions.create.newProject) }
         item(span = { GridItemSpan(maxLineSpan) }) { ProjectsQuickActions(context) }
         item(span = { GridItemSpan(maxLineSpan) }) { ProjectsSectionHeading(context) }
+        if (context.ui.savedFolderUnavailable) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    stringResource(R.string.phoneProjects_folderUnavailable),
+                    style = ConcatType.body,
+                    color = ConcatColors.fgMuted,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = context.actions.settings).padding(vertical = Spacing.sm),
+                )
+            }
+        }
         if (context.searching) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SearchField(context.query, context.actions.search.query, stringResource(R.string.start_searchProjects))
             }
         }
         if (!context.ui.loading && context.shown.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { ProjectsEmpty(context.ui, context.query) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                if (context.ui.message == null) ProjectsEmpty(context.ui, context.query)
+                else Text(context.ui.message, style = ConcatType.body, color = ConcatColors.fgMuted, modifier = Modifier.padding(vertical = Spacing.xl))
+            }
         }
         items(context.shown, key = { it.info.path }) { card ->
             ProjectsScreenProjectTile(card, ProjectsScreenTileActions(
@@ -217,6 +231,13 @@ private fun ProjectsSectionHeading(context: ProjectsGridContext) {
             Text("  ${context.ui.projects.size}", style = ConcatType.label, color = ConcatColors.fgDim)
         }
         Spacer(Modifier.weight(1f))
+        if (context.ui.loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        IconAction(
+            ConcatIcons.Rotate,
+            stringResource(R.string.phoneProjects_refresh),
+            context.actions.search.refresh,
+            options = IconActionOptions(size = 20.dp, enabled = !context.ui.loading),
+        )
         IconAction(
             if (context.searching) ConcatIcons.Close else ConcatIcons.Search,
             stringResource(if (context.searching) R.string.phoneProjects_stopSearching else R.string.phoneCommon_search),

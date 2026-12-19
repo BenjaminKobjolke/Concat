@@ -96,6 +96,7 @@ class FakeEngineBridge(context: Context) : EngineBridge {
     private fun dispatch(request: JSONObject): Any = when (val method = request.optString("method")) {
         "version" -> JSONObject().put("apiVersion", "0.2").put("concat", "fake").put("capabilities", JSONArray().put("events"))
         "project.list" -> recents()
+        "project.discover" -> store.discover(request.getString("location"))
         "project.create" -> create(request)
         "project.open" -> open(request.getString("path")).viewOut()
         "project.get" -> session(request).viewOut()

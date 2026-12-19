@@ -83,6 +83,7 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "project.close" | "project.save" | "export.cancel" | "captions.cancel"
         | "models.delete" | "speech.cancel" | "reverse.cancel" => of::<Done>(generator),
         "project.list" => of::<Vec<ProjectInfo>>(generator),
+        "project.discover" => of::<Vec<ProjectInfo>>(generator),
         "project.document" => json!({
             "type": "object",
             "description": "The `concat.json` a save would write, as it stands."

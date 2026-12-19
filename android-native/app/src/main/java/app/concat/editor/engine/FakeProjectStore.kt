@@ -45,6 +45,21 @@ internal class FakeProjectStore(context: Context) {
         JSONArray()
     }
 
+    fun discover(location: String): JSONArray = JSONArray().apply {
+        File(location).listFiles()?.filter { it.isDirectory }
+            ?.sortedWith(compareByDescending<File> { File(it, FAKE_DOCUMENT).lastModified() }.thenBy { it.absolutePath })
+            ?.forEach { folder ->
+            try {
+                val document = JSONObject(File(folder, FAKE_DOCUMENT).readText())
+                document.getJSONObject("project")
+                val settings = document.optJSONObject("settings") ?: JSONObject()
+                put(JSONObject().put("path", folder.absolutePath).put("name", settings.optString("name", folder.name))
+                    .put("width", settings.optInt("width", 1080)).put("height", settings.optInt("height", 1920))
+                    .put("rateNum", settings.optLong("rateNum", 30)).put("rateDen", settings.optLong("rateDen", 1)).put("openedAt", 0))
+            } catch (_: Exception) { }
+        }
+    }
+
     fun remember(info: JSONObject) {
         val list = recents()
         val kept = JSONArray().put(info.put("openedAt", System.currentTimeMillis()))

@@ -22,7 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.concat.editor.R
 import app.concat.editor.concat
 import app.concat.editor.storage.ProjectFolders
 import app.concat.editor.ui.projects.rememberProjectFolderPicker
@@ -34,12 +36,14 @@ import java.io.File
 fun ProjectsFolderRow() {
     val context = LocalContext.current
     val app = context.concat
-    var folder by remember { mutableStateOf(app.projectsDir) }
+    var folder by remember { mutableStateOf(ProjectFolders.savedProjectDirectory(context) ?: app.appProjectsDir) }
+    var unavailable by remember { mutableStateOf(ProjectFolders.isSavedProjectDirectoryUnavailable(context)) }
     var error by remember { mutableStateOf<String?>(null) }
     val pickFolder = rememberProjectFolderPicker(
         onPicked = { selected ->
             ProjectFolders.saveSelectedProjectDirectory(context, selected)
             folder = selected
+            unavailable = ProjectFolders.isSavedProjectDirectoryUnavailable(context)
         },
         onError = { error = it },
     )
@@ -50,12 +54,14 @@ fun ProjectsFolderRow() {
     ) {
         Text("Projects folder", style = ConcatType.label, color = ConcatColors.fg)
         Text(folder.absolutePath, style = ConcatType.caption, color = ConcatColors.fgMuted, maxLines = 2)
+        if (unavailable) Text(stringResource(R.string.phoneProjects_folderUnavailable), style = ConcatType.caption, color = ConcatColors.fgMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = pickFolder) { Text("Choose") }
+            OutlinedButton(onClick = pickFolder) { Text(stringResource(R.string.start_choose)) }
             if (folder.absoluteFile != app.appProjectsDir.absoluteFile) {
                 TextButton(onClick = {
                     ProjectFolders.clearSelectedProjectDirectory(context)
                     folder = app.appProjectsDir
+                    unavailable = false
                 }) { Text("Use the app folder") }
             }
         }
@@ -64,7 +70,7 @@ fun ProjectsFolderRow() {
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
-            confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(R.string.phoneCommon_ok)) } },
             text = { Text(message) },
         )
     }

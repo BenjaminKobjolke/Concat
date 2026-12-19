@@ -729,6 +729,38 @@ pub fn list(config: &Path) -> Vec<ProjectInfo> {
         .collect()
 }
 
+/// Discovers projects immediately inside a directory without changing project or history files.
+pub fn discover(location: &str) -> Result<Vec<ProjectInfo>, String> {
+    let root = Path::new(location);
+    let entries = std::fs::read_dir(root)
+        .map_err(|error| format!("could not read projects folder {}: {error}", root.display()))?;
+    let mut projects = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_dir() || file_type.is_symlink() || !is_project(&path) {
+            continue;
+        }
+        let manifest = manifest_path(&path);
+        let Ok(mut project) = open(&path.to_string_lossy()) else {
+            continue;
+        };
+        project.opened_at = 0;
+        let modified = std::fs::metadata(manifest)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        projects.push((project, modified));
+    }
+    projects.sort_by(|(left, left_time), (right, right_time)| {
+        right_time
+            .cmp(left_time)
+            .then_with(|| left.path.cmp(&right.path))
+    });
+    Ok(projects.into_iter().map(|(project, _)| project).collect())
+}
+
 /// One row of the recents list as the launch screen shows it.
 #[derive(Clone, Debug)]
 pub struct Recent {
@@ -1014,6 +1046,72 @@ fn sweep_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovery_reads_current_and_legacy_projects_without_touching_history() {
+        let root = scratch("discover");
+        let first =
+            create(&root, "First", 1280, 720, 24, 1, opaque_black()).expect("first project");
+        let second =
+            create(&root, "Legacy", 1080, 1920, 30, 1, opaque_black()).expect("legacy project");
+        let second_root = Path::new(&second.path);
+        std::fs::rename(second_root.join(MANIFEST), second_root.join("wolfcut.json"))
+            .expect("rename legacy manifest");
+        std::fs::create_dir_all(Path::new(&root).join("unrelated")).expect("unrelated folder");
+        std::fs::write(Path::new(&root).join("unrelated").join(MANIFEST), "{")
+            .expect("malformed manifest");
+
+        let found = discover(&root).expect("scan root");
+
+        assert_eq!(found.len(), 2);
+        assert!(
+            found
+                .iter()
+                .any(|project| project.name == "First" && project.width == 1280)
+        );
+        assert!(
+            found
+                .iter()
+                .any(|project| project.name == "Legacy" && project.height == 1920)
+        );
+        assert!(found.iter().all(|project| project.opened_at == 0));
+        assert!(!Path::new(&root).join(RECENTS).exists());
+        assert!(!Path::new(&root).join(RECENTS_LOCK).exists());
+        assert!(Path::new(&first.path).join(MANIFEST).is_file());
+    }
+
+    #[test]
+    fn discovery_is_live_and_not_limited_to_recents_capacity() {
+        let root = scratch("discover-many");
+        for index in 0..45 {
+            create(
+                &root,
+                &format!("Project {index:02}"),
+                1080,
+                1920,
+                30,
+                1,
+                opaque_black(),
+            )
+            .expect("project");
+        }
+        assert_eq!(discover(&root).expect("first scan").len(), 45);
+        let removed = Path::new(&root).join("Project 00");
+        std::fs::remove_dir_all(removed).expect("remove project");
+        create(&root, "New", 1080, 1920, 30, 1, opaque_black()).expect("add project");
+        let found = discover(&root).expect("second scan");
+        assert_eq!(found.len(), 45);
+        assert!(!found.iter().any(|project| project.name == "Project 00"));
+        assert!(found.iter().any(|project| project.name == "New"));
+    }
+
+    #[test]
+    fn discovery_reports_an_unreadable_root() {
+        let empty = scratch("discover-empty");
+        assert!(discover(&empty).expect("empty root scans").is_empty());
+        let error = discover("a/path/that/does/not/exist").expect_err("missing root");
+        assert!(error.contains("could not read projects folder"));
+    }
 
     /// A fresh, empty folder of a test's own under the system's temporary
     /// folder, removed when dropped. Its path reads as a string, which is

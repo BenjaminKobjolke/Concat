@@ -28,6 +28,14 @@ object ProjectFolders {
         return File(path).takeIf { it.isDirectory && it.canWrite() }
     }
 
+    /** The user's saved path, including a selection whose access has expired. */
+    fun savedProjectDirectory(context: Context): File? =
+        preferences(context).getString(PROJECTS_FOLDER, null)?.let(::File)
+
+    /** True when a folder is saved but storage access or the folder itself is gone. */
+    fun isSavedProjectDirectoryUnavailable(context: Context): Boolean =
+        savedProjectDirectory(context)?.let { !hasStorageAccess(context) || !it.isDirectory || !it.canRead() } == true
+
     fun saveSelectedProjectDirectory(context: Context, directory: File) {
         preferences(context).edit().putString(PROJECTS_FOLDER, directory.absolutePath).apply()
     }

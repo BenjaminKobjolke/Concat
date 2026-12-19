@@ -30,6 +30,22 @@ class ConcatApiTest {
     }
 
     @Test(timeout = 30_000)
+    fun discoverProjectsSendsLocationAndParsesProjectMetadata() = runBlocking {
+        val engine = RecordingEngineBridge()
+        engine.result = org.json.JSONArray().put(
+            JSONObject().put("path", "/library/One").put("name", "One").put("width", 720)
+                .put("height", 1280).put("rateNum", 25).put("rateDen", 1).put("openedAt", 0),
+        )
+
+        val projects = ConcatApi(engine).discoverProjects("/library")
+
+        assertRequest(engine, "project.discover", "location" to "/library")
+        assertEquals("One", projects.single().name)
+        assertEquals("/library/One", projects.single().path)
+        assertEquals(720, projects.single().width)
+    }
+
+    @Test(timeout = 30_000)
     fun exportRequestKeepsItsCurrentWireShape() = runBlocking {
         val engine = RecordingEngineBridge()
 
@@ -96,15 +112,17 @@ private class RecordingEngineBridge : EngineBridge {
     private val mutableEvents = MutableSharedFlow<String>()
     override val events: SharedFlow<String> = mutableEvents
     lateinit var request: String
+    var result: Any = JSONObject()
 
     override fun call(request: String): String {
         this.request = request
-        val result = when (JSONObject(request).getString("method")) {
+        val response = when (JSONObject(request).getString("method")) {
             "export.run", "speech.speak" -> JSONObject().put("job", "job-1")
             "captions.place" -> JSONObject().put("project", JSONObject().put("timelines", org.json.JSONArray()))
+            "project.discover" -> result
             else -> JSONObject()
         }
-        return JSONObject().put("result", result).toString()
+        return JSONObject().put("result", response).toString()
     }
 
     override fun preview(projectPath: String): PreviewBridge = error("preview is not used by API request tests")

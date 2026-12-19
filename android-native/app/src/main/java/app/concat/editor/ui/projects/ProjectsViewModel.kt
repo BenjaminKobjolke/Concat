@@ -11,6 +11,7 @@ import app.concat.editor.api.ProjectInfo
 import app.concat.editor.api.ProjectCreation
 import app.concat.editor.api.PreviewFrameRequest
 import app.concat.editor.concat
+import app.concat.editor.storage.ProjectFolders
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ data class ProjectsUi(
     val loading: Boolean = true,
     val message: String? = null,
     val fake: Boolean = false,
+    val savedFolderUnavailable: Boolean = false,
+    val rootPath: String? = null,
 )
 
 /** The aspect choices for a new project, as frame sizes. */
@@ -45,17 +48,27 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
     private val app = application.concat
     private val _ui = MutableStateFlow(ProjectsUi())
     val ui: StateFlow<ProjectsUi> = _ui
+    private var reloadGeneration = 0
 
     fun reload() {
+        val generation = ++reloadGeneration
+        val root = app.projectsDir.absoluteFile
+        val savedFolderUnavailable = ProjectFolders.isSavedProjectDirectoryUnavailable(app)
+        val sameRoot = _ui.value.rootPath == root.absolutePath
+        _ui.update { it.copy(loading = true, projects = if (sameRoot) it.projects else emptyList(), message = null, rootPath = root.absolutePath) }
         viewModelScope.launch {
             try {
-                val list = app.api.listProjects()
+                val list = withContext(Dispatchers.IO) {
+                    val recent = app.api.listProjects()
+                    val discovered = app.api.discoverProjects(root.absolutePath)
+                    mergeDiscoveredProjects(recent, discovered)
+                }
                 val cards = withContext(Dispatchers.IO) {
                     list.filter { File(it.path).isDirectory }.map { info -> card(info) }
                 }
-                _ui.update { it.copy(projects = cards, loading = false, fake = app.api.engine.isFake) }
+                if (generation == reloadGeneration) _ui.update { it.copy(projects = cards, loading = false, message = null, fake = app.api.engine.isFake, savedFolderUnavailable = savedFolderUnavailable) }
             } catch (error: Exception) {
-                _ui.update { it.copy(loading = false, message = error.message) }
+                if (generation == reloadGeneration) _ui.update { it.copy(loading = false, message = error.message, savedFolderUnavailable = savedFolderUnavailable) }
             }
         }
     }
