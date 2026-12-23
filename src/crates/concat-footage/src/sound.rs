@@ -27,9 +27,6 @@ const STEP: usize = RATE / LEVELS;
 /// How much sound is heard at once, so an hour's recording is not held
 /// whole in memory: two minutes is 8 MB.
 const READ: usize = 120 * RATE;
-
-/// Finds the stretches of speech, in seconds, in one reading's samples.
-type Voices<'a> = dyn FnMut(&[f32]) -> Result<Vec<(f64, f64)>, String> + 'a;
 /// Speech either side of where one reading ends and the next begins is
 /// one stretch when it is no further apart than this: the detector begins
 /// each reading afresh.
@@ -52,6 +49,9 @@ impl Fact for Sound {
     const KIND: &'static str = "sound";
     const VERSION: u32 = 1;
 }
+
+/// The stretches of speech in a reading, from one second to another.
+type Speech = Result<Vec<(f64, f64)>, String>;
 
 impl Sound {
     /// The sound of a file's audio stream (the first when `None`), from
@@ -89,7 +89,7 @@ impl Sound {
         stream: Option<u32>,
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(f32),
-        voices: &mut Voices,
+        voices: &mut dyn FnMut(&[f32]) -> Speech,
     ) -> Result<Sound, Halt> {
         let told = |error: concat_media::Error| Halt::from(error.to_string());
         let whole = concat_media::probe(path)

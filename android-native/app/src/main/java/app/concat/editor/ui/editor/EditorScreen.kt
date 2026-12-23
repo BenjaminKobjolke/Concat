@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -102,18 +103,99 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
 
 @Composable
 private fun EditorScreenContent(context: EditorLayoutContext, imeVisible: Boolean) {
-    var panel by context.panel
     val model = context.model
     val view = context.view
+    val panel = context.panel.value
+    val window = LocalConfiguration.current
     if (panel != null) context.shownPanel.value = panel
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding()) {
-        val previewHeight = if (context.fullscreen.value) maxHeight - Dimens.topBar - Dimens.transport else maxHeight * Dimens.PREVIEW_SHARE
-        Column(Modifier.fillMaxSize()) {
-            EditorScreenHeader(context, previewHeight)
-            EditorScreenWorkspace(context, imeVisible)
-        }
-        EditorMessage(context.ui.message, previewHeight, model)
+    Box(Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding()) {
+        EditorFrame(
+            state = EditorFrameState(
+                shape = EditorFrameGeometry.shape(window.screenWidthDp, window.screenHeightDp),
+                fullscreen = context.fullscreen.value,
+                typing = imeVisible,
+                panelOpen = panel != null,
+            ),
+            parts = EditorFrameParts(
+                top = {
+                    TopBar(
+                        TopBarContext(
+                            TopBarContent(
+                                view?.name ?: "",
+                                view?.let(::resolutionLabel) ?: "",
+                                view != null && view.clips.isNotEmpty(),
+                            ),
+                            TopBarActions(
+                                { model.close(context.onClosed) },
+                                { context.renaming.value = true },
+                                { context.exporting.value = true },
+                            ),
+                        ),
+                    )
+                },
+                preview = {
+                    EditorPreviewArea(
+                        EditorPreviewContext(
+                            view = view,
+                            model = model,
+                            ui = context.ui,
+                            mainTrackId = context.mainTrackId,
+                            inlineEdit = context.inlineEdit.value,
+                            onInlineEdit = { context.inlineEdit.value = it },
+                            onSelect = { model.select(it); if (it != null) context.menu.value = Menu.Root },
+                        ),
+                    )
+                },
+                transport = {
+                    val keyframe = context.selected?.takeIf { it.placeable }?.let { clip ->
+                        val at = ((context.ui.position - clip.start) / clip.duration.coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)
+                        clip.keyedAt(at, 0.5 / ((view?.fps ?: 30.0) * clip.duration.coerceAtLeast(1e-6)))
+                    }
+                    Transport(
+                        EditorTransportContext(
+                            ui = context.ui,
+                            view = view,
+                            selected = context.selected,
+                            fullscreen = context.fullscreen.value,
+                            model = model,
+                            onFullscreen = { context.fullscreen.value = !context.fullscreen.value },
+                        ),
+                        keyframe,
+                    )
+                },
+                timeline = { if (!context.fullscreen.value) EditorTimeline(context) },
+                panel = {
+                    if (!context.fullscreen.value) {
+                        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+                            PanelSlot(visible = panel != null, modifier = Modifier.align(Alignment.BottomCenter)) {
+                                EditorPanelContent(
+                                    context.shownPanel.value,
+                                    maxHeight,
+                                    EditorPanelContext(
+                                        view = view,
+                                        selected = context.selected,
+                                        ui = context.ui,
+                                        model = model,
+                                        catalogue = context.catalogue,
+                                        captions = context.captions,
+                                        speech = context.speech,
+                                        voiceover = context.voiceover,
+                                        onClose = { context.panel.value = null },
+                                        onCoverPicture = context.pickers.cover,
+                                        onCatalogue = { shelf, adjust ->
+                                            context.catalogueAdjust.value = adjust
+                                            context.catalogueShelf.value = shelf
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                },
+                tools = { if (!context.fullscreen.value && !imeVisible) EditorScreenTools(context) },
+            ),
+        )
     }
     EditorModals(
         EditorModalContext(
@@ -129,82 +211,6 @@ private fun EditorScreenContent(context: EditorLayoutContext, imeVisible: Boolea
             onCloseRename = { context.renaming.value = false },
         ),
     )
-}
-
-@Composable
-private fun EditorScreenHeader(context: EditorLayoutContext, previewHeight: Dp) {
-    val model = context.model
-    val view = context.view
-    TopBar(
-        TopBarContext(
-            content = TopBarContent(view?.name ?: "", view?.let { resolutionLabel(it) } ?: "", view != null && view.clips.isNotEmpty()),
-            actions = TopBarActions({ model.close(context.onClosed) }, { context.renaming.value = true }, { context.exporting.value = true }),
-        ),
-    )
-    EditorPreviewArea(
-        EditorPreviewContext(
-            view = view,
-            height = previewHeight,
-            model = model,
-            ui = context.ui,
-            mainTrackId = context.mainTrackId,
-            inlineEdit = context.inlineEdit.value,
-            onInlineEdit = { context.inlineEdit.value = it },
-            onSelect = { model.select(it); if (it != null) context.menu.value = Menu.Root },
-        ),
-    )
-    val keyframe = context.selected?.takeIf { it.placeable }?.let { clip ->
-        val at = ((context.ui.position - clip.start) / clip.duration.coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)
-        clip.keyedAt(at, 0.5 / ((view?.fps ?: 30.0) * clip.duration.coerceAtLeast(1e-6)))
-    }
-    Transport(
-        EditorTransportContext(
-            ui = context.ui,
-            view = view,
-            selected = context.selected,
-            fullscreen = context.fullscreen.value,
-            model = model,
-            onFullscreen = { context.fullscreen.value = !context.fullscreen.value },
-        ),
-        keyframe,
-    )
-}
-
-@Composable
-private fun ColumnScope.EditorScreenWorkspace(context: EditorLayoutContext, imeVisible: Boolean) {
-    var menu by context.menu
-    var panel by context.panel
-    val view = context.view
-    val selected = context.selected
-    val model = context.model
-    if (!context.fullscreen.value) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-            val room = maxHeight
-            if (view != null) {
-                EditorTimeline(context)
-            }
-            PanelSlot(visible = panel != null, modifier = Modifier.align(Alignment.BottomCenter)) {
-                EditorPanelContent(
-                    context.shownPanel.value,
-                    room,
-                    EditorPanelContext(
-                        view = view,
-                        selected = selected,
-                        ui = context.ui,
-                        model = model,
-                        catalogue = context.catalogue,
-                        captions = context.captions,
-                        speech = context.speech,
-                        voiceover = context.voiceover,
-                        onClose = { panel = null },
-                        onCoverPicture = context.pickers.cover,
-                        onCatalogue = { shelf, adjust -> context.catalogueAdjust.value = adjust; context.catalogueShelf.value = shelf },
-                    ),
-                )
-            }
-        }
-        if (!imeVisible) EditorScreenTools(context)
-    }
 }
 
 @Composable
@@ -242,20 +248,5 @@ private fun EditorScreenTools(context: EditorLayoutContext) {
         ),
     )
     Toolbar(tools, "${selected?.kind}-${selected != null}-$menu")
-}
-
-@Composable
-private fun BoxScope.EditorMessage(message: String?, previewHeight: Dp, model: EditorViewModel) {
-    message?.let {
-        LaunchedEffect(it) {
-            delay(3500)
-            model.dismissMessage()
-        }
-        Box(
-            Modifier.align(Alignment.TopCenter).padding(top = Dimens.topBar + previewHeight - 52.dp).padding(horizontal = Spacing.xl)
-                .clip(RoundedCornerShape(Radii.lg)).background(ConcatColors.raised).clickable { model.dismissMessage() }
-                .padding(horizontal = Spacing.lg, vertical = 10.dp),
-        ) { Text(it, style = ConcatType.label, color = ConcatColors.fg, textAlign = TextAlign.Center) }
-    }
 }
 

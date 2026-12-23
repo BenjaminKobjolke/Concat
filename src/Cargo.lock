@@ -1401,6 +1401,7 @@ dependencies = [
  "concat-export",
  "concat-host",
  "concat-media",
+ "concat-render",
  "concat-speech",
  "jni-sys 0.3.1",
  "log",
@@ -1448,6 +1449,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

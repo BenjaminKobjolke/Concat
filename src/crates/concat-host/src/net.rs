@@ -187,9 +187,13 @@ pub fn post_json(
     })
 }
 
+/// What one try at a request gave. The error is boxed: it carries a whole
+/// response, and every good answer would be moved about at its size.
+type Answer = Result<ureq::Response, Box<ureq::Error>>;
+
 /// `send` through the proxy named for `url`, and directly when there is
 /// none or it cannot carry the request.
-type RequestSender<'a> = dyn Fn(Option<&Route>) -> Result<ureq::Response, Box<ureq::Error>> + 'a;
+type RequestSender<'a> = dyn Fn(Option<&Route>) -> Answer + 'a;
 
 fn through(url: &str, send: &RequestSender<'_>) -> Result<ureq::Response, Box<Failure>> {
     let send = |route: Option<&Route>| {

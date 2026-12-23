@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,7 +93,10 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = { if (state !is ExportState.Running) close() else onDismiss() }) {
+    ModalBottomSheet(
+        onDismissRequest = { if (state !is ExportState.Running) close() else onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         ExportSheetContent(ExportSheetContentContext(state, editor.view, choice, model, context, ::start, close) { choice = it })
     }
 }
@@ -109,7 +114,10 @@ private data class ExportSheetContentContext(
 
 @Composable
 private fun ExportSheetContent(context: ExportSheetContentContext) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         when (val state = context.state) {
             ExportState.Idle -> ExportIdleContent(context)
             is ExportState.Running -> ExportRunningContent(state, context.model)

@@ -4,6 +4,7 @@
 package app.concat.editor.ui.projects
 
 import app.concat.editor.R
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,6 +78,10 @@ import app.concat.editor.ui.theme.Spacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Two project cards beside each other on a phone held upright, more as the window is wider. */
+@Composable
+private fun tileColumns() = (LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(2)
 
 /**
  * Home: a big New project card, quick actions, and the projects as a grid
@@ -160,7 +165,7 @@ private data class ProjectCardActions(
 @Composable
 private fun ProjectsGrid(context: ProjectsGridContext) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(tileColumns()),
         modifier = Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding(),
         contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
