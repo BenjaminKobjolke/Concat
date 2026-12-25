@@ -156,37 +156,10 @@ impl Studio {
                     );
                 }
                 self.pause();
-                // The proxies of media no longer in the project, or read
-                // as a range they no longer are, go now: nothing else
-                // sweeps cache/proxy.
-                let project_dir = std::path::Path::new(session.path());
-                let document = session.document();
-                // Missing source files may still have proxies that relinking
-                // can restore, so preserve those until the project is whole.
-                if doc_view::bin(&document)
-                    .all(|(_, item)| std::path::Path::new(&item.path).is_file())
-                {
-                    let kept: HashSet<std::path::PathBuf> = doc_view::bin(&document)
-                        .filter_map(|(_, item)| {
-                            concat_host::proxy::path_for(
-                                project_dir,
-                                &item.path,
-                                item.range.as_ref().and_then(concat_export::engine_range),
-                                matches!(
-                                    item.color,
-                                    model::ColorSpace::Hlg | model::ColorSpace::Pq
-                                ),
-                            )
-                        })
-                        .collect();
-                    let swept = concat_host::proxy::sweep(project_dir, &kept);
-                    if swept > 0 {
-                        log::debug!(
-                            "project: {swept} stale proxies swept from {}",
-                            project_dir.display()
-                        );
-                    }
-                }
+                super::legacy_cache::remove_in_background(
+                    session.path().into(),
+                    session.document(),
+                );
                 self.session = Some(session);
                 self.refresh_document();
                 self.unread_pending = None;
@@ -198,7 +171,7 @@ impl Studio {
                 self.forget_art();
                 self.art_failed.clear();
                 self.art_stamp = None;
-                self.proxied.clear();
+                self.window_failed.clear();
                 self.echo = None;
                 self.dirty = false;
                 self.project_name = info.name.clone();
@@ -510,7 +483,7 @@ impl Studio {
         self.forget_art();
         self.art_failed.clear();
         self.art_stamp = None;
-        self.proxied.clear();
+        self.window_failed.clear();
         self.captions.running = false;
         self.transcript.forget();
         self.captions.pace = Default::default();
